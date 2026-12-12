@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MSZ: World RP 1939 v3 - İşgal Anim + Kale + Eyalet</title>
+  <title>MSZ: World RP 1939 v1.3.1</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <script src="https://unpkg.com/topojson-client@3"></script>
@@ -21,8 +21,8 @@
     }
     #map-container:active { cursor: grabbing; }
     .region-poly {
-      stroke: rgba(15, 23, 42, 0.55);
-      stroke-width: 0.18px;
+      stroke: rgba(15, 23, 42, 0.85);
+      stroke-width: 0.22px;
       cursor: pointer;
       transition: fill 0.35s ease, filter 0.15s, stroke 0.2s, stroke-width 0.2s;
     }
@@ -99,6 +99,8 @@
   <!-- ÜST DİPLOMATİK UYARI BALONU -->
   <div id="diplo-alert-container" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
+  <div class="fixed bottom-1 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 rounded bg-black/60 text-[10px] font-bold text-amber-300 pointer-events-none">MSZ World RP v1.3.1</div>
+
   <!-- ORTA TUŞ SEÇİM KARESİ -->
   <div id="selection-box"></div>
 
@@ -109,7 +111,7 @@
         <div>
           <span class="text-xs font-bold tracking-widest text-amber-400 uppercase">MSZ Grand Strategy • 1939</span>
           <h1 class="text-2xl font-extrabold text-white tracking-tight">Dünya RP & Strateji</h1>
-          <p> v1.2 </p>
+          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v1.3.1</p>
         </div>
         <span class="px-2.5 py-1 rounded-full text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MQTT Multiplayer</span>
       </div>
@@ -356,13 +358,13 @@
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
       <button id="btn-white-peace" class="py-2 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold disabled:opacity-40">
-        🏳️ Beyaz Barış<br><span class="text-[10px] font-normal text-slate-300">≥%25 üstünlük</span>
+        🏳️ Beyaz Barış<br><span class="text-[10px] font-normal text-slate-300">≥%10 üstünlük</span>
       </button>
       <button id="btn-peace-gold" class="py-2 px-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold disabled:opacity-40">
-        💰 Tazminat<br><span class="text-[10px] font-normal text-amber-100">+1000💰 (≥%50)</span>
+        💰 Tazminat<br><span class="text-[10px] font-normal text-amber-100">+1000💰 (≥%25)</span>
       </button>
       <button id="btn-peace-vassal" class="py-2 px-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold disabled:opacity-40">
-        👑 Vasal Yap<br><span class="text-[10px] font-normal text-purple-100">≥%65 + 4⭐</span>
+        👑 Vasal Yap<br><span class="text-[10px] font-normal text-purple-100">≥%50 + 4⭐</span>
       </button>
       <button id="btn-peace-annex" class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-40">
         🏴 Eyalet Al (<span id="peace-selected-count">0</span>)<br><span class="text-[10px] font-normal text-emerald-100">En az 1 eyalet seç</span>
@@ -575,76 +577,104 @@
     });
 
     const countries = topojson.feature(worldTopo, worldTopo.objects.countries).features;
-    const groupedByNation = {};
-    countries.forEach(f => {
-      const iso = String(f.id).padStart(3, '0');
+    const seeded = (seed) => { let s = (seed >>> 0) || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
+    const DIRS = ['Doğu','Kuzeydoğu','Kuzey','Kuzeybatı','Batı','Güneybatı','Güney','Güneydoğu'];
+    function clipRing(ring, a, b, c) {
+      const out = [];
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i], q = ring[(i + 1) % ring.length];
+        const fp = a * p[0] + b * p[1] + c, fq = a * q[0] + b * q[1] + c;
+        if (fp <= 0) out.push(p);
+        if ((fp <= 0) !== (fq <= 0)) { const t = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+      }
+      return out;
+    }
+    // Her ülkeyi alanına göre 2-14 eyalete böler (deterministik: tüm oyuncularda aynı harita)
+    function splitCountry(f, cname, ci) {
+      let area = 0, cen = [0, 0];
+      try { area = d3.geoArea(f); cen = d3.geoCentroid(f); } catch (_) {}
+      const n = area > 0.0004 ? Math.max(2, Math.min(14, Math.round(Math.sqrt(area / 0.0009)))) : 1;
+      const whole = [{ name: cname, feature: f, centroid: cen }];
+      if (n === 1 || !f.geometry) return whole;
+      let bb; try { bb = d3.geoBounds(f); } catch (_) { return whole; }
+      const wrap = bb[1][0] < bb[0][0];
+      const x0 = bb[0][0], x1 = wrap ? bb[1][0] + 360 : bb[1][0], y0 = bb[0][1], y1 = bb[1][1];
+      const U = lon => (wrap && lon < 0) ? lon + 360 : lon;
+      const W = u => u > 180 ? u - 360 : u;
+      const kx = Math.max(0.3, Math.cos(cen[1] * Math.PI / 180));
+      const rnd = seeded(ci * 7919 + 13);
+      const pts = [];
+      for (let t = 0; t < 3500 && pts.length < 280; t++) {
+        const u = x0 + rnd() * (x1 - x0), la = y0 + rnd() * (y1 - y0);
+        let ok = false; try { ok = d3.geoContains(f, [W(u), la]); } catch (_) {}
+        if (ok) pts.push([u, la]);
+      }
+      if (pts.length < n * 4) return whole;
+      const dist = (p, q) => { const dx = (p[0] - q[0]) * kx, dy = p[1] - q[1]; return dx * dx + dy * dy; };
+      const cu = U(cen[0]), cc = [cu, cen[1]];
+      let seeds = [pts.reduce((best, p) => dist(p, cc) < dist(best, cc) ? p : best, pts[0])];
+      while (seeds.length < n) {
+        let far = null, fd = -1;
+        pts.forEach(p => { const d = Math.min(...seeds.map(s => dist(p, s))); if (d > fd) { fd = d; far = p; } });
+        seeds.push(far);
+      }
+      for (let it = 0; it < 6; it++) {
+        const sum = seeds.map(() => [0, 0, 0]);
+        pts.forEach(p => { let bi = 0, bd = Infinity; seeds.forEach((s, i) => { const d = dist(p, s); if (d < bd) { bd = d; bi = i; } }); sum[bi][0] += p[0]; sum[bi][1] += p[1]; sum[bi][2]++; });
+        seeds = seeds.map((s, i) => sum[i][2] ? [sum[i][0] / sum[i][2], sum[i][1] / sum[i][2]] : s);
+      }
+      seeds.sort((p, q) => dist(p, cc) - dist(q, cc));
+      const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+      const out = [], used = {};
+      seeds.forEach((s, i) => {
+        const cellPolys = [];
+        polys.forEach(poly => {
+          const rings = [];
+          poly.forEach((ring, ri) => {
+            if (ri > 0 && !rings.length) return;
+            let r = ring.slice(0, -1).map(p => [U(p[0]), p[1]]);
+            seeds.forEach((o, j) => {
+              if (j === i || r.length < 3) return;
+              const oX = o[0] * kx, sX = s[0] * kx;
+              r = clipRing(r, kx * (oX - sX), o[1] - s[1], -((oX * oX + o[1] * o[1]) - (sX * sX + s[1] * s[1])) / 2);
+            });
+            if (r.length >= 3) { const cl = r.map(p => [W(p[0]), p[1]]); cl.push(cl[0].slice()); rings.push(cl); }
+          });
+          if (rings.length) cellPolys.push(rings);
+        });
+        if (!cellPolys.length) return;
+        const feature = { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: cellPolys } };
+        let c; try { c = d3.geoCentroid(feature); } catch (_) {}
+        if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) c = [W(s[0]), s[1]];
+        let dir = 'Merkez';
+        if (i > 0) dir = DIRS[(Math.round(Math.atan2(s[1] - cen[1], (s[0] - cu) * kx) / (Math.PI / 4)) + 8) % 8];
+        used[dir] = (used[dir] || 0) + 1;
+        out.push({ name: `${cname} (${dir}${used[dir] > 1 ? ' ' + used[dir] : ''})`, feature, centroid: c });
+      });
+      return out.length ? out : whole;
+    }
+
+    countries.forEach((f, ci) => {
+      const iso = f.id != null ? String(f.id).padStart(3, '0') : 'X' + ci;
       if (iso === '010') return;
       const nid = isoToNation[iso] || ('UNK_' + iso);
       if (!game.nations[nid]) game.nations[nid] = { id:nid, name:'Bağımsız Ülke ('+iso+')', flag:'🏳️', flagSvg:'', color:'#64748b', population:1, tech:20, gold:100, sci:0, dp:50, mp:50, tax:'med', wage:'med' };
-      if (!groupedByNation[nid]) groupedByNation[nid] = [];
-      groupedByNation[nid].push(f);
-    });
-
-    Object.entries(groupedByNation).forEach(([nid, feats]) => {
-      const multiPoly = { type:'Feature', properties:{}, geometry:{ type:'MultiPolygon', coordinates:feats.flatMap(f => f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) } };
-      let center;
-      try { center = d3.geoCentroid(multiPoly); } catch (_) { center = [0, 0]; }
-      game.regions.push({ id:'R_' + nid, name:game.nations[nid].name, owner:nid, coreOwner:nid, feature:multiPoly, centroid:center, ecoLvl:1, sciLvl:1, stars:3, isCountryFallback:true, occupyProgress:0, occupyBy:null, fortLvl:0 });
-    });
-
-    const countryRegions = game.regions.slice();
-    try {
-      const provinceUrl = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_1_states_provinces.geojson';
-      const provinceResponse = await fetch(provinceUrl);
-      if (!provinceResponse.ok) throw new Error('Eyalet verisi HTTP ' + provinceResponse.status);
-      const provinceData = await provinceResponse.json();
-      const provinceRegions = [];
-      const coveredNations = new Set();
-      (provinceData.features || []).forEach((feature, index) => {
-        if (!feature || !feature.geometry) return;
-        let center;
-        try { center = d3.geoCentroid(feature); } catch (_) { return; }
-        if (!center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) return;
-        let parent = countryRegions.find(r => {
-          try { return d3.geoContains(r.feature, center); } catch (_) { return false; }
+      const cname = (f.properties && f.properties.name) || game.nations[nid].name;
+      splitCountry(f, cname, ci).forEach((p, k) => {
+        game.regions.push({
+          id: `P_${iso}_${ci}_${k}`, name: p.name, owner: nid, coreOwner: nid, iso, isCenter: k === 0,
+          feature: p.feature, centroid: p.centroid, ecoLvl: 1, sciLvl: 1, stars: calcProvinceStars(p.feature),
+          isCountryFallback: false, occupyProgress: 0, occupyBy: null, fortLvl: 0
         });
-        if (!parent) {
-          const nearest = countryRegions.map(r => ({ r, d: d3.geoDistance(r.centroid, center) })).sort((a,b)=>a.d-b.d)[0];
-          if (nearest && nearest.d < 0.035) parent = nearest.r;
-        }
-        if (!parent) return;
-        const props = feature.properties || {};
-        const rawName = props.name || props.name_en || props.name_local || props.admin || `Eyalet ${index+1}`;
-        const slug = String(props.iso_3166_2 || rawName).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,32) || `eyalet_${index}`;
-        provinceRegions.push({
-          id: `P_${parent.owner}_${slug}_${index}`,
-          name: String(rawName),
-          owner: parent.owner,
-          coreOwner: parent.owner,
-          feature,
-          centroid: center,
-          ecoLvl: 1,
-          sciLvl: 1,
-          stars: calcProvinceStars(feature),
-          provinceCode: props.iso_3166_2 || null,
-          isCountryFallback: false,
-          occupyProgress: 0,
-          occupyBy: null,
-          fortLvl: 0
-        });
-        coveredNations.add(parent.owner);
       });
-      if (provinceRegions.length > 100 && coveredNations.size > 20) {
-        game.regions = provinceRegions;
-        countryRegions.forEach(r => { if (!coveredNations.has(r.owner)) game.regions.push(r); });
-      }
-    } catch (provinceError) {
-      console.warn('Eyaletler yüklenemedi, ülke haritası kullanılacak:', provinceError);
-    }
+    });
 
     Object.keys(game.nations).forEach(nid => {
       const myRegs = game.regions.filter(r => r.owner === nid);
-      if (myRegs.length) spawnArmy(nid, myRegs[0].id, 3);
+      if (!myRegs.length) return;
+      const primary = NATIONS_1939[nid] && NATIONS_1939[nid].isos[0];
+      const start = myRegs.find(r => r.isCenter && r.iso === primary) || myRegs.find(r => r.isCenter) || myRegs[0];
+      spawnArmy(nid, start.id, 3);
     });
   }
 
@@ -1063,6 +1093,15 @@
     setTimeout(() => el.remove(), 4800);
   }
 
+  function announce(text) {
+    if (!game.isHost || !mqttClient || !mqttClient.connected) return;
+    mqttClient.publish(`msz_world_rp_1939/${game.roomCode}/chat`, JSON.stringify({
+      msgId: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), senderId: 'sys', name: 'Haber Ajansı', color: '#fbbf24',
+      avatar: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#78350f"/><text x="32" y="44" font-size="34" text-anchor="middle">📰</text></svg>'),
+      nationFlag: '📰', text
+    }));
+  }
+
   function showInviteNotification(fromNat) {
     if (!fromNat) return;
     const box = document.getElementById('diplo-alert-container');
@@ -1077,6 +1116,14 @@
   document.getElementById('btn-claim-nation').onclick = () => {
     const reg = game.regions.find(r => r.id === game.selectedRegionId);
     if (!reg) return;
+    const takenBy = Object.values(game.players).find(p => p && p.id !== profile.id && p.nationId === reg.owner);
+    if (takenBy) return showDiplomaticToast(`❌ ${game.nations[reg.owner]?.name || reg.owner} zaten ${takenBy.name} tarafından oynanıyor.`);
+    if (profile.nationId !== reg.owner && profile.ready) {
+      profile.ready = false;
+      const rb = document.getElementById('btn-toggle-ready');
+      rb.textContent = '✓ Hazır Ver';
+      rb.className = 'w-full py-1.5 rounded-lg text-white font-bold transition bg-emerald-600 hover:bg-emerald-500';
+    }
     profile.nationId = reg.owner;
     const nat = game.nations[profile.nationId];
     document.getElementById('hud-nation-badge').textContent = `${nat.flag} ${nat.name}`;
@@ -1342,7 +1389,7 @@
       game.wars.push({ id: 'W_' + Date.now(), attacker: me.id, defender: target, score: 0 });
       showDiplomaticToast(`⚔️ SAVAŞ İLANI: ${me.flag} ${me.name} ➔ ${game.nations[target]?.flag || ''} ${game.nations[target]?.name || target}`);
       broadcastAction({ type: 'DECLARE_WAR', attacker: me.id, defender: target });
-      if (game.isHost) sendBotArmiesToBattle(me.id, target);
+      if (game.isHost) { sendBotArmiesToBattle(me.id, target); announce(`⚔️ ${me.name}, ${game.nations[target]?.name || target} ülkesine savaş ilan etti!`); }
       updateActiveWarsHUD();
       renderMap();
     }
@@ -1414,9 +1461,9 @@
       : 'Seçili eyalet yok — haritadan düşman eyaletlerine tıkla veya sürükle.';
 
     const forceMode = score >= 70;
-    document.getElementById('btn-white-peace').disabled = score < 25 && !forceMode;
-    document.getElementById('btn-peace-gold').disabled = score < 50 && !forceMode;
-    document.getElementById('btn-peace-vassal').disabled = (score < 65 || totalStars < 4) && !forceMode;
+    document.getElementById('btn-white-peace').disabled = score < 10 && !forceMode;
+    document.getElementById('btn-peace-gold').disabled = score < 25 && !forceMode;
+    document.getElementById('btn-peace-vassal').disabled = (score < 50 || totalStars < 4) && !forceMode;
     document.getElementById('btn-peace-annex').disabled = game.peaceSelectedRegions.size === 0 && !forceMode;
     if (forceMode) {
       document.getElementById('btn-peace-annex').disabled = false; // 70+ istediğin anlaşmayı dayatabilirsin
@@ -1464,13 +1511,15 @@
 
   function endWarBetween(a, b, annexedIds = []) {
     const annexedSet = new Set(annexedIds);
+    const hadWar = game.wars.some(w => (w.attacker === a && w.defender === b) || (w.attacker === b && w.defender === a));
+    if (hadWar && game.isHost) announce(`🕊️ ${game.nations[a]?.name || a} ile ${game.nations[b]?.name || b} arasındaki savaş sona erdi.`);
     game.wars = game.wars.filter(w => !((w.attacker === a && w.defender === b) || (w.attacker === b && w.defender === a)));
     game.regions.forEach(r => {
-      if (r.coreOwner === b && r.owner === a && !annexedSet.has(r.id)) {
-        r.owner = b;
-      }
+      if (annexedSet.has(r.id)) return;
+      if (r.coreOwner === b && r.owner === a) { r.owner = b; r.occupyProgress = 0; r.occupyBy = null; }
+      else if (r.coreOwner === a && r.owner === b) { r.owner = a; r.occupyProgress = 0; r.occupyBy = null; }
     });
-    if (game.peaceModalTarget === a || game.peaceModalTarget === b || game.peaceModalTarget) {
+    if (game.peaceModalTarget === a || game.peaceModalTarget === b) {
       game.peaceModalTarget = null;
       game.peaceSelectedRegions.clear();
       document.getElementById('peace-modal').classList.add('hidden');
@@ -1505,8 +1554,8 @@
     if (!game.peaceModalTarget) return;
     const score = calcWarScore(profile.nationId, game.peaceModalTarget);
     const totalStars = getPeaceStarBudget(score);
-    if (score < 65 || totalStars < 4) {
-      showDiplomaticToast('Vasal yapmak için en az %65 üstünlük ve 4 yıldız gerekir.');
+    if (score < 50 || totalStars < 4) {
+      showDiplomaticToast('Vasal yapmak için en az %50 üstünlük ve 4 yıldız gerekir.');
       return;
     }
     const meId = profile.nationId;
@@ -1643,6 +1692,7 @@
           // Kale düşerse biraz zarar görür
           if (reg.fortLvl > 0) reg.fortLvl = Math.max(0, reg.fortLvl - 1);
           showDiplomaticToast(`🏴 ${game.nations[invaderId]?.flag || ''} ${reg.name} işgal edildi! (${daysNeeded} gün)`);
+          announce(`🏴 ${game.nations[invaderId]?.name || invaderId}, ${reg.name} eyaletini işgal etti.`);
           updateActiveWarsHUD();
         }
       } else {
@@ -1759,8 +1809,11 @@
       if (score >= 30 && occupiedCount >= 1 && !game.peaceOffers[keyAB]) {
         game.peaceOffers[keyAB] = { offered: true, winner: winnerId, loser: loserId, score };
         const loserHasPlayer = Object.values(game.players).some(p => p && p.nationId === loserId);
-        if (!loserHasPlayer) {
-          // Bot: otomatik kabul et (ama çok erken değil)
+        const winnerHasPlayer = Object.values(game.players).some(p => p && p.nationId === winnerId);
+        if (winnerHasPlayer) {
+          announce(`🕊️ ${game.nations[winnerId]?.name || winnerId} barış masasını açabilir (%${score} üstünlük). Karar kazananın.`);
+        } else if (!loserHasPlayer) {
+          // Bot-bot savaşı: otomatik kabul et (ama çok erken değil)
           endWarBetween(winnerId, loserId);
           broadcastAction({ type: 'PEACE_END', a: winnerId, b: loserId, reason: 'auto_white' });
           showDiplomaticToast(`🏳️ %${score} üstünlük → Bot ${game.nations[loserId]?.name || loserId} beyaz barışı kabul etti.`);
@@ -1809,6 +1862,7 @@
 
   function renderPlayersList() {
     const list = document.getElementById('players-list');
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     list.innerHTML = '';
     const allPlayers = Object.values(game.players);
     allPlayers.forEach(p => {
@@ -1817,9 +1871,9 @@
       row.className = 'flex items-center justify-between bg-slate-900/90 px-2 py-1.5 rounded-lg border border-slate-800';
       row.innerHTML = `
         <div class="flex items-center gap-1.5 truncate">
-          <img src="${p.avatar}" class="w-5 h-5 rounded-full object-cover" />
-          <span class="font-bold truncate" style="color:${p.color}">${p.name}</span>
-          <span class="text-[10px] text-slate-400">${nat ? nat.flag : '❓'}</span>
+          <img src="${esc(p.avatar)}" class="w-5 h-5 rounded-full object-cover" />
+          <span class="font-bold truncate" style="color:${/^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#cbd5e1'}">${esc(p.name)}</span>
+          <span class="text-[10px] text-slate-400 truncate">${nat ? esc(nat.flag + ' ' + nat.name) : '❓ Ülke seçmedi'}</span>
         </div>
         <span class="text-[10px] font-bold ${p.ready ? 'text-emerald-400' : 'text-amber-400'}">${p.ready ? 'Hazır ✓' : 'Bekliyor'}</span>
       `;
@@ -1901,11 +1955,18 @@
       try { mqttClient.end(true); } catch (_) {}
     }
 
+    const baseTopic = `msz_world_rp_1939/${roomCode}`;
     mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
       reconnectPeriod: 2000,
-      clean: true
+      clean: true,
+      will: { topic: `${baseTopic}/leave`, payload: JSON.stringify({ id: profile.id }), qos: 0 }
     });
-    const baseTopic = `msz_world_rp_1939/${roomCode}`;
+    if (!window._mszLeaveBound) {
+      window._mszLeaveBound = true;
+      window.addEventListener('beforeunload', () => {
+        try { mqttClient && mqttClient.connected && mqttClient.publish(`msz_world_rp_1939/${game.roomCode}/leave`, JSON.stringify({ id: profile.id })); } catch (_) {}
+      });
+    }
 
     const onConnected = () => {
       document.getElementById('mqtt-dot').className = 'w-2 h-2 rounded-full bg-emerald-400';
@@ -1931,9 +1992,12 @@
       try {
         const msg = JSON.parse(payload.toString());
         if (topic.endsWith('/presence')) {
-          game.players[msg.id] = msg;
+          const isNew = !game.players[msg.id];
+          game.players[msg.id] = { ...msg, seen: Date.now() };
           renderPlayersList();
-          if (game.isHost && game.started) publishWorldSnapshot();
+          if (isNew && game.isHost && game.started) publishWorldSnapshot();
+        } else if (topic.endsWith('/leave')) {
+          if (msg.id !== profile.id) { delete game.players[msg.id]; renderPlayersList(); }
         } else if (topic.endsWith('/chat')) {
           appendChatMessage(msg);
         } else if (topic.endsWith('/chat_del')) {
@@ -1954,6 +2018,8 @@
   }
 
   function broadcastPresence() {
+    const now = Date.now();
+    Object.keys(game.players).forEach(id => { if (id !== profile.id && now - (game.players[id].seen || now) > 45000) delete game.players[id]; });
     game.players[profile.id] = { ...profile };
     renderPlayersList();
     if (mqttClient && mqttClient.connected) {
@@ -1970,6 +2036,7 @@
   function publishWorldSnapshot() {
     if (!game.isHost || !mqttClient?.connected || !game.started) return;
     const snap = {
+      rc: game.regions.length,
       started: game.started,
       date: game.date.toISOString(),
       speed: game.speed,
@@ -1989,6 +2056,7 @@
 
   function applyWorldSnapshot(snap) {
     if (game.isHost || !snap) return;
+    if (snap.rc && snap.rc !== game.regions.length && !game._rcWarned) { game._rcWarned = true; showDiplomaticToast('⚠️ Harita senkron değil! Sayfayı yenileyip tekrar katıl.'); }
     if (snap.started && !game.started) {
       game.started = true;
       document.getElementById('game-state-badge').textContent = 'Aktif';
@@ -2049,7 +2117,7 @@
     } else if (msg.type === 'DECLARE_WAR') {
       if (!areAtWar(msg.attacker, msg.defender)) {
         game.wars.push({ id: 'W_' + Date.now(), attacker: msg.attacker, defender: msg.defender, score: 0 });
-        if (game.isHost) sendBotArmiesToBattle(msg.attacker, msg.defender);
+        if (game.isHost) { sendBotArmiesToBattle(msg.attacker, msg.defender); announce(`⚔️ ${game.nations[msg.attacker]?.name || msg.attacker}, ${game.nations[msg.defender]?.name || msg.defender} ülkesine savaş ilan etti!`); }
         updateActiveWarsHUD(); renderMap();
       }
     } else if (msg.type === 'RECRUIT') {
@@ -2170,9 +2238,11 @@
   document.getElementById('chat-form').onsubmit = (e) => {
     e.preventDefault();
     const input = document.getElementById('chat-input');
-    const text = input.value.trim();
+    let text = input.value.trim().slice(0, 300);
     if (!text) return;
     input.value = '';
+    if (/^\/zar\b/i.test(text)) text = `🎲 ${profile.name} zar attı: ${1 + Math.floor(Math.random() * 100)}/100`;
+    else if (/^\/me\s+/i.test(text)) text = `* ${profile.name} ${text.replace(/^\/me\s+/i, '')}`;
 
     const payload = {
       msgId: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
