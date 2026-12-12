@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MSZ: World RP 1939 v1.3.1</title>
+  <title>MSZ: World RP 1939 v1.4</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <script src="https://unpkg.com/topojson-client@3"></script>
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';document.head.appendChild(s)"></script>
   <style>
     * { box-sizing: border-box; user-select: none; }
     body, html {
@@ -99,7 +99,7 @@
   <!-- ÜST DİPLOMATİK UYARI BALONU -->
   <div id="diplo-alert-container" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <div class="fixed bottom-1 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 rounded bg-black/60 text-[10px] font-bold text-amber-300 pointer-events-none">MSZ World RP v1.3.1</div>
+  <div class="fixed bottom-1 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 rounded bg-black/60 text-[10px] font-bold text-amber-300 pointer-events-none">MSZ World RP v1.4</div>
 
   <!-- ORTA TUŞ SEÇİM KARESİ -->
   <div id="selection-box"></div>
@@ -111,7 +111,7 @@
         <div>
           <span class="text-xs font-bold tracking-widest text-amber-400 uppercase">MSZ Grand Strategy • 1939</span>
           <h1 class="text-2xl font-extrabold text-white tracking-tight">Dünya RP & Strateji</h1>
-          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v1.3.1</p>
+          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v1.4</p>
         </div>
         <span class="px-2.5 py-1 rounded-full text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MQTT Multiplayer</span>
       </div>
@@ -662,7 +662,7 @@
       const cname = (f.properties && f.properties.name) || game.nations[nid].name;
       splitCountry(f, cname, ci).forEach((p, k) => {
         game.regions.push({
-          id: `P_${iso}_${ci}_${k}`, name: p.name, owner: nid, coreOwner: nid, iso, isCenter: k === 0,
+          id: `P_${iso}_${ci}_${k}`, name: p.name, owner: nid, coreOwner: nid, initOwner: nid, iso, isCenter: k === 0,
           feature: p.feature, centroid: p.centroid, ecoLvl: 1, sciLvl: 1, stars: calcProvinceStars(p.feature),
           isCountryFallback: false, occupyProgress: 0, occupyBy: null, fortLvl: 0
         });
@@ -674,7 +674,7 @@
       if (!myRegs.length) return;
       const primary = NATIONS_1939[nid] && NATIONS_1939[nid].isos[0];
       const start = myRegs.find(r => r.isCenter && r.iso === primary) || myRegs.find(r => r.isCenter) || myRegs[0];
-      spawnArmy(nid, start.id, 3);
+      spawnArmy(nid, start.id, 3, 'A_init_' + nid);
     });
   }
 
@@ -1917,6 +1917,30 @@
     publishWorldSnapshot();
   };
 
+  const BROKERS = [
+    { name: 'EMQX', url: 'wss://broker.emqx.io:8084/mqtt' },
+    { name: 'HiveMQ', url: 'wss://broker.hivemq.com:8884/mqtt' },
+    { name: 'Mosquitto', url: 'wss://test.mosquitto.org:8081' }
+  ];
+  const BROKER_LETTERS = 'ABC';
+
+  function testBroker(i) {
+    return new Promise(res => {
+      let done = false, c = null;
+      const fin = ok => { if (done) return; done = true; try { c && c.end(true); } catch (_) {} res(ok); };
+      try { c = mqtt.connect(BROKERS[i].url, { reconnectPeriod: 0, connectTimeout: 6000, clean: true }); }
+      catch (_) { return fin(false); }
+      c.on('connect', () => fin(true));
+      c.on('error', () => fin(false));
+      c.on('close', () => fin(false));
+      setTimeout(() => fin(false), 7000);
+    });
+  }
+  async function findBroker() {
+    for (let i = 0; i < BROKERS.length; i++) { if (await testBroker(i)) return i; }
+    return -1;
+  }
+
   function connectMQTT(roomCode, isHost) {
     game.roomCode = roomCode;
     game.isHost = isHost;
@@ -1956,8 +1980,9 @@
     }
 
     const baseTopic = `msz_world_rp_1939/${roomCode}`;
-    mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+    mqttClient = mqtt.connect(BROKERS[game.brokerIdx || 0].url, {
       reconnectPeriod: 2000,
+      connectTimeout: 10000,
       clean: true,
       will: { topic: `${baseTopic}/leave`, payload: JSON.stringify({ id: profile.id }), qos: 0 }
     });
@@ -1969,8 +1994,11 @@
     }
 
     const onConnected = () => {
-      document.getElementById('mqtt-dot').className = 'w-2 h-2 rounded-full bg-emerald-400';
-      mqttClient.subscribe(`${baseTopic}/#`);
+      const dot = document.getElementById('mqtt-dot');
+      dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      dot.title = 'Bağlı: ' + BROKERS[game.brokerIdx || 0].name;
+      mqttClient.subscribe(`${baseTopic}/#`, { qos: 0 }, err => { if (err) showDiplomaticToast('⚠️ Odaya abone olunamadı: ' + err.message); });
+      if (game.isHost && !game.started) mqttClient.publish(`${baseTopic}/snapshot`, '', { retain: true, qos: 1 });
       broadcastPresence();
       if (!game.isHost) {
         broadcastAction({ type: 'REQUEST_SNAPSHOT' });
@@ -1981,6 +2009,11 @@
     };
 
     mqttClient.on('connect', onConnected);
+    mqttClient.on('error', e => {
+      console.warn('MQTT hata', e);
+      if (Date.now() - (game._lastErrT || 0) > 10000) { game._lastErrT = Date.now(); showDiplomaticToast('⚠️ MQTT hatası: ' + ((e && e.message) || e)); }
+    });
+    setTimeout(() => { if (mqttClient && !mqttClient.connected) showDiplomaticToast('⚠️ Sunucuya bağlanılamadı. İnterneti/VPN\'i kontrol et veya yeni oda kur.'); }, 10000);
     mqttClient.on('reconnect', () => {
       document.getElementById('mqtt-dot').className = 'w-2 h-2 rounded-full bg-amber-400';
     });
@@ -2013,7 +2046,7 @@
         } else if (topic.endsWith('/snapshot')) {
           applyWorldSnapshot(msg);
         }
-      } catch (err) {}
+      } catch (err) { console.warn('MQTT mesaj hatası', err); }
     });
   }
 
@@ -2030,11 +2063,16 @@
   function broadcastAction(data) {
     if (mqttClient && mqttClient.connected) {
       mqttClient.publish(`msz_world_rp_1939/${game.roomCode}/action`, JSON.stringify({ ...data, senderId: profile.id }));
+    } else {
+      showDiplomaticToast('⚠️ Sunucu bağlantısı yok, işlem diğer oyunculara gitmedi.');
     }
   }
 
   function publishWorldSnapshot() {
     if (!game.isHost || !mqttClient?.connected || !game.started) return;
+    const nowT = Date.now();
+    if (nowT - (game._lastSnap || 0) < 400) { clearTimeout(game._snapT); game._snapT = setTimeout(publishWorldSnapshot, 450); return; }
+    game._lastSnap = nowT;
     const snap = {
       rc: game.regions.length,
       started: game.started,
@@ -2043,7 +2081,7 @@
       nations: Object.fromEntries(Object.entries(game.nations).map(([id, n]) => [id, {
         gold: n.gold, sci: n.sci, dp: n.dp, mp: n.mp, tax: n.tax, wage: n.wage, tech: n.tech, population: n.population
       }])),
-      regions: game.regions.map(r => ({ id: r.id, owner: r.owner, coreOwner: r.coreOwner, ecoLvl: r.ecoLvl, sciLvl: r.sciLvl, occupyProgress: r.occupyProgress || 0, occupyBy: r.occupyBy || null, fortLvl: r.fortLvl || 0 })),
+      regions: game.regions.filter(r => r.owner !== r.initOwner || r.coreOwner !== r.initOwner || r.ecoLvl !== 1 || r.sciLvl !== 1 || r.occupyProgress || r.occupyBy || r.fortLvl).map(r => ({ id: r.id, owner: r.owner, coreOwner: r.coreOwner, ecoLvl: r.ecoLvl, sciLvl: r.sciLvl, occupyProgress: r.occupyProgress || 0, occupyBy: r.occupyBy || null, fortLvl: r.fortLvl || 0 })),
       armies: game.armies.map(a => ({ ...a })),
       wars: game.wars,
       relations: game.relations,
@@ -2073,6 +2111,7 @@
       });
     }
     if (snap.regions) {
+      game.regions.forEach(r => { r.owner = r.initOwner; r.coreOwner = r.initOwner; r.ecoLvl = 1; r.sciLvl = 1; r.occupyProgress = 0; r.occupyBy = null; r.fortLvl = 0; });
       snap.regions.forEach(v => {
         const r = game.regions.find(x => x.id === v.id);
         if (r) Object.assign(r, { owner: v.owner, coreOwner: v.coreOwner || r.coreOwner, ecoLvl: v.ecoLvl, sciLvl: v.sciLvl, occupyProgress: v.occupyProgress || 0, occupyBy: v.occupyBy || null, fortLvl: v.fortLvl || 0 });
@@ -2285,14 +2324,25 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  document.getElementById('btn-create-room').onclick = () => {
-    const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+  document.getElementById('btn-create-room').onclick = async () => {
+    if (typeof mqtt === 'undefined') return alert('MQTT kütüphanesi yüklenemedi. Sayfayı yenile / internetini kontrol et.');
+    const btn = document.getElementById('btn-create-room');
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Sunucu aranıyor…';
+    const idx = await findBroker();
+    btn.disabled = false; btn.textContent = label;
+    if (idx < 0) return alert('Hiçbir MQTT sunucusuna bağlanılamadı (EMQX, HiveMQ, Mosquitto). İnterneti, VPN\'i veya güvenlik duvarını kontrol et.');
+    game.brokerIdx = idx;
+    const code = BROKER_LETTERS[idx] + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X');
     connectMQTT(code, true);
   };
 
   document.getElementById('btn-join-room').onclick = () => {
+    if (typeof mqtt === 'undefined') return alert('MQTT kütüphanesi yüklenemedi. Sayfayı yenile / internetini kontrol et.');
     const code = document.getElementById('join-room-input').value.trim().toUpperCase();
     if (!code) return alert('Lütfen oda kodunu girin!');
+    const idx = code.length >= 5 ? BROKER_LETTERS.indexOf(code[0]) : 0;
+    game.brokerIdx = idx >= 0 ? idx : 0;
     connectMQTT(code, false);
   };
 
