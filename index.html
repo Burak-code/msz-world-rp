@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MSZ: World RP 1939 v1.4</title>
+  <title>MSZ: World RP 1939 v1.5</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <script src="https://unpkg.com/topojson-client@3"></script>
@@ -92,6 +92,28 @@
       pointer-events: none;
     }
     .progress-ring { pointer-events: none; }
+    input, textarea { user-select: text; -webkit-user-select: text; }
+    #ai-messages, #ai-messages * { user-select: text; -webkit-user-select: text; }
+    :root { --hud-h: 48px; }
+    #lobby-players-panel, #side-inspector { top: calc(var(--hud-h, 48px) + 8px); }
+    #diplo-alert-container { top: calc(var(--hud-h, 48px) + 70px) !important; }
+    #active-wars-hud > button { pointer-events: auto; }
+    .army-badge { -webkit-touch-callout: none; }
+    #chat-widget > div:first-child { cursor: pointer; }
+    @media (max-width: 768px) {
+      #top-hud { height: auto !important; flex-wrap: wrap; padding: 4px 8px; row-gap: 4px; }
+      #top-hud > div { flex-wrap: wrap; gap: 6px; }
+      #hud-resources:not(.hidden) { display: flex !important; flex-wrap: wrap; gap: 6px; padding: 2px 6px; font-size: 10px; }
+      #lobby-players-panel { width: 10.5rem; padding: 8px; font-size: 10px; }
+      #side-inspector, #side-inspector.diplomacy-inspector { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 44vh; }
+      body.army-bar-on #side-inspector, body.army-bar-on #side-inspector.diplomacy-inspector { bottom: 3.9rem; max-height: 36vh; }
+      #chat-widget { top: calc(var(--hud-h, 48px) + 8px); right: 8px; bottom: auto; width: min(15rem, 52vw); }
+      #chat-widget.collapsed #chat-messages, #chat-widget.collapsed #chat-form { display: none; }
+      #peace-modal { max-height: 62vh; overflow-y: auto; bottom: 8px; }
+      #lobby-modal { align-items: flex-start; overflow-y: auto; }
+      .speed-btn { padding: 6px 8px; }
+      #side-inspector button { min-height: 34px; }
+    }
   </style>
 </head>
 <body>
@@ -99,7 +121,7 @@
   <!-- ÜST DİPLOMATİK UYARI BALONU -->
   <div id="diplo-alert-container" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <div class="fixed bottom-1 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 rounded bg-black/60 text-[10px] font-bold text-amber-300 pointer-events-none">MSZ World RP v1.4</div>
+  <div class="fixed bottom-1 left-1/2 -translate-x-1/2 z-30 px-2 py-0.5 rounded bg-black/60 text-[10px] font-bold text-amber-300 pointer-events-none">MSZ World RP v1.5</div>
 
   <!-- ORTA TUŞ SEÇİM KARESİ -->
   <div id="selection-box"></div>
@@ -111,7 +133,7 @@
         <div>
           <span class="text-xs font-bold tracking-widest text-amber-400 uppercase">MSZ Grand Strategy • 1939</span>
           <h1 class="text-2xl font-extrabold text-white tracking-tight">Dünya RP & Strateji</h1>
-          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v1.4</p>
+          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v1.5</p>
         </div>
         <span class="px-2.5 py-1 rounded-full text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MQTT Multiplayer</span>
       </div>
@@ -150,7 +172,8 @@
           </button>
         </div>
       </div>
-      <div id="lobby-status" class="text-xs text-slate-400 mt-3 text-center">Oda kur / katıl → haritadan eyalet/ülke seç → Hazır ver.<br>Kontroller: Sol tık ordu/eyalet seç • Sağ tık hareket • Orta tuş sürükle çoklu seçim • Shift+tık ekle.</div>
+      <button id="btn-open-ai" class="w-full mt-3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm transition">🤖 Rehber AI'ya Sor — oyunu bana öğret</button>
+      <div id="lobby-status" class="text-xs text-slate-400 mt-3 text-center">Oda kur / katıl → haritadan eyalet/ülke seç → Hazır ver.<br>Kontroller: Sol tık ordu/eyalet seç • Sağ tık hareket • Orta tuş sürükle çoklu seçim • Shift+tık ek<br>📱 Mobil: dokun = seç • ordu üstüne basılı tut = çoklu seçim • Hareket modunda hedefe dokunle.</div>
     </div>
   </div>
 
@@ -175,6 +198,7 @@
       <button data-mapmode="political" class="mapmode-btn px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold">Siyasi</button>
       <button data-mapmode="diplomacy" class="mapmode-btn px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Diplomasi</button>
       <button id="btn-gov-modal" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">🏛️ Yönetim</button>
+      <button id="btn-open-ai-hud" class="px-2.5 py-1 rounded bg-violet-600 hover:bg-violet-500 text-white font-semibold" title="Rehber AI">🤖</button>
     </div>
 
     <div class="flex items-center gap-2">
@@ -211,7 +235,7 @@
   </aside>
 
   <!-- SOL ALT AKTİF SAVAŞLAR & BARIŞ ROZETLERİ -->
-  <div id="active-wars-hud" class="fixed bottom-3 left-3 z-20 flex flex-col gap-2"></div>
+  <div id="active-wars-hud" class="fixed z-[35] flex flex-row flex-wrap justify-center gap-2" style="top:calc(var(--hud-h,48px) + 6px);left:50%;transform:translateX(-50%);max-width:94vw;pointer-events:none"></div>
 
   <!-- SAĞ BÖLGE / ÜLKE DETAY PANELİ -->
   <aside id="side-inspector" class="hidden fixed top-14 right-3 w-80 glass rounded-xl p-3.5 z-20 text-xs shadow-2xl max-h-[60vh] overflow-y-auto">
@@ -375,6 +399,36 @@
     </div>
     <div class="text-[11px] text-slate-300 bg-slate-900/80 px-3 py-1.5 rounded-lg">
       💡 <b>Eyalet İlhakı:</b> Düşman eyaletlerine tıklayarak veya sürükleyerek yıldız bütçen kadar eyalet seç, ardından <b>Eyalet Al</b> ile kalıcı olarak topraklarına kat.
+    </div>
+  </div>
+
+  <!-- MOBİL ORDU ÇUBUĞU -->
+  <div id="mobile-army-bar" class="hidden fixed left-1/2 -translate-x-1/2 bottom-2 z-30 glass rounded-xl p-1.5 flex items-center gap-1 text-[11px] font-bold md:hidden">
+    <span id="mab-count" class="px-1.5 text-amber-300 whitespace-nowrap">0 ordu</span>
+    <button id="mab-multi" class="px-2 py-2 rounded bg-slate-700 text-white">☑️ Çoklu</button>
+    <button id="mab-merge" class="px-2 py-2 rounded bg-sky-700 text-white">🔗</button>
+    <button id="mab-split" class="px-2 py-2 rounded bg-indigo-700 text-white">✂️</button>
+    <button id="mab-move" class="px-2 py-2 rounded bg-amber-600 text-slate-950">📍</button>
+    <button id="mab-clear" class="px-2 py-2 rounded bg-rose-700 text-white">✖</button>
+  </div>
+
+  <!-- REHBER AI -->
+  <div id="ai-modal" class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 sm:p-4">
+    <div class="glass w-full sm:max-w-lg h-[85vh] sm:h-[34rem] rounded-t-2xl sm:rounded-2xl flex flex-col border border-violet-500/50">
+      <div class="flex items-center justify-between px-3 py-2.5 border-b border-slate-700">
+        <div><div class="font-extrabold text-white text-sm">🤖 Rehber AI</div><div id="ai-mode" class="text-[10px] text-slate-400">Yerleşik rehber modu</div></div>
+        <div class="flex gap-1"><button id="btn-ai-settings" class="px-2 py-1 rounded bg-slate-800 text-[11px]">⚙️ Claude</button><button id="btn-ai-close" class="px-2 py-1 text-slate-400 hover:text-white">✕</button></div>
+      </div>
+      <div id="ai-settings" class="hidden px-3 py-2 border-b border-slate-700 text-[11px] space-y-1.5">
+        <div class="text-slate-300">İsteğe bağlı: gerçek Claude ile sohbet için Anthropic API anahtarını gir. Anahtar yalnızca bu tarayıcıda saklanır, sadece Anthropic'e gönderilir, odadaki oyunculara gitmez.</div>
+        <div class="flex gap-1"><input id="ai-key-input" type="password" placeholder="sk-ant-..." class="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white" /><button id="btn-ai-key-save" class="px-2 rounded bg-emerald-600 text-white font-bold">Kaydet</button><button id="btn-ai-key-clear" class="px-2 rounded bg-slate-700 text-white">Sil</button></div>
+      </div>
+      <div id="ai-messages" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
+      <div id="ai-chips" class="px-3 pb-1.5 flex gap-1 overflow-x-auto whitespace-nowrap"></div>
+      <form id="ai-form" class="flex border-t border-slate-800 bg-slate-900/90">
+        <input id="ai-input" type="text" autocomplete="off" placeholder="Oyun hakkında bir şey sor..." class="flex-1 bg-transparent px-3 py-2.5 text-xs text-white focus:outline-none" />
+        <button type="submit" class="px-4 text-violet-300 hover:text-violet-200 font-bold text-xs">Sor</button>
+      </form>
     </div>
   </div>
 
@@ -737,6 +791,7 @@
       })
       .on('click', (e, d) => {
         e.stopPropagation();
+        if (game._ptr === 'touch' && game.armyMoveMode && game.selectedArmyIds.length && !game.peaceModalTarget) { moveToEvent(e); return; }
         handleRegionClick(d);
       })
       .on('contextmenu', (e) => { e.preventDefault(); })
@@ -833,6 +888,7 @@
       .data(game.armies, d => d.id)
       .join(enter => {
         const g = enter.append('g').attr('class', 'army-badge');
+        g.append('rect').attr('class', 'hit').attr('x', -2.6).attr('y', -1.7).attr('width', 5.2).attr('height', 3.4).attr('fill', 'transparent');
         g.append('rect').attr('class', 'badge-bg').attr('x', -1.7).attr('y', -0.85).attr('width', 3.4).attr('height', 1.7).attr('rx', 0.3).attr('stroke', '#0f172a').attr('stroke-width', 0.18);
         g.append('rect').attr('class', 'morale-bar').attr('x', -1.6).attr('y', 0.7).attr('height', 0.28);
         g.append('image').attr('class','army-flag-svg').attr('x',-1.25).attr('y',-0.62).attr('width',1.4).attr('height',0.95).attr('preserveAspectRatio','xMidYMid meet');
@@ -863,8 +919,9 @@
       })
       .on('click', (e, d) => {
         e.stopPropagation();
+        if (game._swallowClick) return;
         if (d.nationId === profile.nationId) {
-          if (e.shiftKey || e.ctrlKey) {
+          if (e.shiftKey || e.ctrlKey || game.multiSel) {
             if (game.selectedArmyIds.includes(d.id)) {
               game.selectedArmyIds = game.selectedArmyIds.filter(id => id !== d.id);
             } else {
@@ -877,6 +934,22 @@
           renderArmiesAndBattles();
         }
       });
+
+    armyGroups
+      .on('pointerdown', (e, d) => {
+        if (d.nationId !== profile.nationId) return;
+        clearTimeout(game._lp); game._lpFired = false;
+        game._lp = setTimeout(() => {
+          game._lpFired = true; game.multiSel = true;
+          if (!game.selectedArmyIds.includes(d.id)) game.selectedArmyIds.push(d.id);
+          if (navigator.vibrate) navigator.vibrate(30);
+          showDiplomaticToast('☑️ Çoklu seçim açık: diğer ordulara dokun, sonra 🔗 Birleştir');
+          updateInspector(); renderArmiesAndBattles();
+        }, 450);
+      })
+      .on('pointerup', () => { clearTimeout(game._lp); if (game._lpFired) { game._lpFired = false; game._swallowClick = true; setTimeout(() => { game._swallowClick = false; }, 350); } })
+      .on('pointercancel', () => clearTimeout(game._lp))
+      .on('pointerleave', () => clearTimeout(game._lp));
 
     armyGroups.select('rect.badge-bg').attr('fill', d => game.nations[d.nationId]?.color || '#334155');
     armyGroups.select('rect.morale-bar')
@@ -891,8 +964,9 @@
   let boxStart = null;
   const mapEl = document.getElementById('map-container');
 
-  mapEl.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
+  mapEl.addEventListener('pointerdown', e => { game._ptr = e.pointerType; }, true);
+  mapEl.addEventListener('contextmenu', (e) => { e.preventDefault(); if (game._ptr !== 'touch') moveToEvent(e); });
+  function moveToEvent(e) {
     if (!game.started || !game.selectedArmyIds.length || !profile.nationId || !game.armyMoveMode) return;
     const svgNode = document.getElementById('world-svg');
     const [sx, sy] = d3.pointer(e, svgNode);
@@ -918,7 +992,7 @@
       return;
     }
     issueMoveOrderToPoint(targetReg, geo);
-  });
+  }
 
   mapEl.addEventListener('mousedown', (e) => {
     if (e.button === 1) {
@@ -999,6 +1073,7 @@
   }
 
   function handleRegionClick(reg) {
+    game.multiSel = false;
     if (game.peaceModalTarget) {
       togglePeaceBrushRegion(reg);
       return;
@@ -1009,6 +1084,7 @@
   }
 
   function updateInspector() {
+    syncMobileBar();
     const panel = document.getElementById('side-inspector');
     const reg = game.regions.find(r => r.id === game.selectedRegionId);
     if (!reg && !game.selectedArmyIds.length) {
@@ -1186,10 +1262,10 @@
     if (!game.selectedArmyIds.length) return showDiplomaticToast('Önce kendi ordunu seç.');
     game.armyMoveMode = !game.armyMoveMode;
     const b = document.getElementById('btn-army-move-mode');
-    b.textContent = game.armyMoveMode ? '📍 Hareket Et: AÇIK — hedefe sağ tıkla' : '📍 Hareket Et: Kapalı';
+    b.textContent = game.armyMoveMode ? '📍 Hareket Et: AÇIK — hedefe sağ tıkla / dokun' : '📍 Hareket Et: Kapalı';
     b.classList.toggle('bg-emerald-600', game.armyMoveMode);
     b.classList.toggle('bg-amber-600', !game.armyMoveMode);
-    showDiplomaticToast(game.armyMoveMode ? 'Hareket modu açık. Hedef eyalete sağ tıkla.' : 'Hareket modu kapatıldı.');
+    showDiplomaticToast(game.armyMoveMode ? 'Hareket modu açık. Hedef eyalete sağ tıkla (mobilde dokun).' : 'Hareket modu kapatıldı.');
   };
   document.getElementById('army-move-speed').onchange = e => { game.armyMoveDays = Number(e.target.value) || 3; };
 
@@ -1412,7 +1488,7 @@
         <span class="text-lg">${enemy.flag}</span>
         <div class="text-left">
           <div class="font-bold text-white leading-tight">${enemy.name}</div>
-          <div class="text-[11px] text-emerald-400 font-bold">Üstünlük: %${score} • Barış Masası</div>
+          <div class="text-sm text-emerald-300 font-extrabold">⚔️ Savaş %${score} • Barış Masası</div>
         </div>
       `;
       btn.onclick = () => openPeaceModal(enemyId);
@@ -2356,6 +2432,139 @@
     updateInspector();
     renderMap();
   };
+
+  // ===== v1.5: HUD yüksekliği, mobil ordu çubuğu, sohbet daraltma =====
+  (() => {
+    const hud = document.getElementById('top-hud');
+    if (window.ResizeObserver) new ResizeObserver(() => { if (hud.offsetHeight) document.documentElement.style.setProperty('--hud-h', hud.offsetHeight + 'px'); }).observe(hud);
+    const cw = document.getElementById('chat-widget');
+    cw.querySelector(':scope > div').onclick = () => cw.classList.toggle('collapsed');
+    if (window.innerWidth <= 768) cw.classList.add('collapsed');
+    const $ = id => document.getElementById(id);
+    $('mab-multi').onclick = () => { game.multiSel = !game.multiSel; showDiplomaticToast(game.multiSel ? '☑️ Çoklu seçim açık: ordulara dokun' : 'Çoklu seçim kapalı'); syncMobileBar(); };
+    $('mab-merge').onclick = () => $('btn-merge-army').click();
+    $('mab-split').onclick = () => $('btn-split-army').click();
+    $('mab-move').onclick = () => { $('btn-army-move-mode').click(); syncMobileBar(); };
+    $('mab-clear').onclick = () => {
+      game.selectedArmyIds = []; game.multiSel = false;
+      if (game.armyMoveMode) $('btn-army-move-mode').click();
+      updateInspector(); renderArmiesAndBattles();
+    };
+  })();
+  function syncMobileBar() {
+    const bar = document.getElementById('mobile-army-bar');
+    if (!bar) return;
+    const mine = game.armies.filter(a => game.selectedArmyIds.includes(a.id) && a.nationId === profile.nationId);
+    bar.classList.toggle('hidden', !mine.length);
+    document.body.classList.toggle('army-bar-on', mine.length > 0);
+    document.getElementById('mab-count').textContent = `${mine.length} ordu • ${Math.round(mine.reduce((t, a) => t + a.count, 0))}⚔`;
+    document.getElementById('mab-multi').classList.toggle('bg-emerald-600', !!game.multiSel);
+    document.getElementById('mab-multi').classList.toggle('bg-slate-700', !game.multiSel);
+    document.getElementById('mab-move').classList.toggle('bg-emerald-500', !!game.armyMoveMode);
+    document.getElementById('mab-move').classList.toggle('bg-amber-600', !game.armyMoveMode);
+  }
+
+  // ===== v1.5: REHBER AI =====
+  const KB = [
+    [['basla','oda kur','katil','hazir','ulke sec','ilk adim','baslangic','nasil baslarim'],
+     `🚀 Başlangıç:\n1) Profilini ayarla (isim, renk, foto).\n2) "Yeni Oda Kur" ile host ol ya da arkadaşının 5 harfli kodunu girip "Katıl"a bas.\n3) Haritadan ülkene tıkla → "🚩 Bu Ülkeyi Yönet".\n4) "✓ Hazır Ver". Host herkes hazırken "▶ Oyunu Başlat"a basar.\nOyun 1 Eylül 1939'da başlar. Bir ülkeyi aynı anda tek oyuncu yönetebilir; oyuncusu olmayan ülkeler bot.`],
+    [['kontrol','tus','sag tik','sol tik','orta tus','shift','zoom','kaydir','fare'],
+     `🖱️ Bilgisayar: Sol tık = eyalet/ordu seç • Sağ tık = (Hareket modu açıkken) orduyu hedefe gönder • Orta tuşla sürükle = kutuyla çoklu ordu seç • Shift/Ctrl+tık = orduyu seçime ekle • Tekerlek = zoom, sürükle = harita kaydır.`],
+    [['mobil','telefon','dokun','basili','coklu sec','parmak','dokunmatik'],
+     `📱 Mobil: Dokun = seç • Bir ordu rozetine basılı tut = çoklu seçim açılır, sonra diğer ordulara dokun • Altta çıkan çubukta ☑️ Çoklu, 🔗 Birleştir, ✂️ Böl, 📍 Hareket, ✖ Temizle var • Hareket modunu açıp hedef eyalete dokunursan ordu gider • İki parmakla yakınlaştır, tek parmakla kaydır. Sohbet kutusu üstte küçük; başlığına dokunup aç/kapa.`],
+    [['eyalet','bolge','yildiz','harita','sinir'],
+     `🗺️ Her ülke alanına göre 2–14 eyalete bölünür (çok küçükler tek parça). Eyalet adı ülke + yön (Kuzey, Merkez…) şeklindedir. ⭐ yıldız eyaletin büyüklüğüdür (1–3): barış masasında ilhak bütçesi yıldızla ölçülür. Her eyaletin ekonomi seviyesi, araştırma seviyesi ve kale seviyesi vardır. Bir eyaleti işgal etmek tüm ülkeyi vermez.`],
+    [['ekonomi','altin','gelir','vergi','maas','para','yatirim','hafta'],
+     `💰 Ekonomi (hafta = 7 oyun günü): Haftalık gelir = (eyaletlerin ekonomi seviyeleri toplamı × 45) × vergi çarpanı − ordu maaşı. Vergi: Düşük ×0.8, Orta ×1, Yüksek ×1.35. Maaş gideri: Düşük 10, Orta 30, Yüksek 60. Kendi eyaletinde "+ Yatırım" 250💰 ile ekonomi veya araştırma seviyesini +1 yapar. Ayarlar: üstte 🏛️ Yönetim.`],
+    [['arastirma','teknoloji','bilim','tech'],
+     `🔬 Araştırma puanı haftada (eyaletlerin araştırma seviyesi toplamı × 8) artar ve teknolojini (20–100) yükseltir. Teknoloji savaş gücünü çarpar. Diplomasi panelinde "Teknoloji Al" 400💰 karşılığı +60 araştırma verir.`],
+    [['ordu','tumen','birlik','asker','birlestir','bol','terhis','hareket','insan gucu'],
+     `🪖 Ordu: Kendi eyaletini seç → "+ Tümen Bas" (180💰 + 40👥) 3 birlikli ordu verir. Haftada her eyalet başına +25👥 gelir. Orduyu seç → 📍 Hareket Et modunu aç → hedefe sağ tık (mobilde dokun). Hız: Yavaş 6 / Normal 3 / Hızlı 1 gün. 🔗 Birleştir: aynı eyaletteki, savaşta olmayan ordular. ✂️ Böl: ikiye ayırır. Terhis: kısmi veya tam. Girebileceğin yerler: kendi, savaştığın, müttefik, vasal ve askeri erişim aldığın ülkeler.`],
+    [['savas','ilan','dovus','muharebe','savasmak','saldir'],
+     `⚔️ Savaş ilanı için karşı ülkeyle ilişkin −30 veya altında olmalı (💢 Hakaret −25 ilişki, 5 DP; iki hakaret yeter). Düşman ülkeyi seç → "Savaş İlan Et". Savaşan iki ordu aynı eyaletteyse çarpışır: güç = birlik × moral × teknoloji; her gün kayıp verirler. Yenilen ordunun morali −30 düşer ve geri çekilir (moral 20 altına inerse yok olur). Karşı taraf bot ise ordularını sana yollar.`],
+    [['isgal','kusat','ele gecir','kale','sur','fort'],
+     `🏴 İşgal: Düşman eyaletinde savunma ordusu yokken ordun durursa her gün işgal ilerler. Gereken süre = 3 + kale seviyesi × 2 gün. Sadece o eyalet alınır. 🏰 Kale: 400💰, en fazla Sv.3, her seviye işgali +2 gün uzatır; kale düşünce seviyesi 1 azalır. Savaşı kazanan ordu işgali hızlandırır.`],
+    [['diplomasi','iliski','ittifak','erisim','davet','dp','mudahale'],
+     `🤝 Diplomasi (yabancı eyalete tıkla): İlişki Geliştir +15 (5 DP) • Hakaret −25 (5 DP) • Başkent Daveti +10 • İttifak: ilişki ≥ +30 • Askeri Erişim: ilişki ≥ +10 (ordun onun topraklarında gezebilir) • Teknoloji Al: 400💰 → +60 araştırma, +8 ilişki. DP (diplomatik puan) haftada +4 artar. Üstteki "Diplomasi" harita modu renkleri: sarı=sen, mavi=müttefik, kırmızı=savaş, açık mavi=erişim, yeşil/turuncu=ilişki.`],
+    [['baris','anlasma','tazminat','beyaz','ilhak','vasal','yuzde','ustunluk'],
+     `🕊️ Barış: Üstte ortadaki savaş rozetine (⚔️ Savaş %…) tıkla → Barış Masası. Üstünlük %, düşman eyaletlerinin ne kadarını işgal ettiğindir. Seçenekler: Beyaz Barış (≥%10) • Tazminat +1000💰 (≥%25) • Vasal Yap (≥%50 ve 4⭐) • Eyalet Al: düşman eyaletlerini tek tek seç; yıldız bütçen = max(3, üstünlük/10 + 2), her eyaletin yıldız maliyeti var. %70+ ise istediğini dayatırsın. Seçmediğin işgal toprakları sahibine döner. Kazanan oyuncuysa barışı kendisi imzalar; sadece bot-bot savaşları otomatik biter.`],
+    [['moral'],
+     `🎖️ Moral haftalık değişir: Maaş Yüksek +8, Orta +1, Düşük −7; Vergi Yüksek −3, Düşük +2. Düşük moral savaş gücünü düşürür.`],
+    [['multi','coklu oyuncu','mqtt','baglan','sunucu','host','oda kodu','arkadas','senkron'],
+     `🌐 Multiplayer: Host oyunu hesaplar, diğerleri onu izler; host çıkarsa oyun durur. Oyun hızını yalnızca host değiştirir. Oda kodunun ilk harfi sunucuyu belirtir (A=EMQX, B=HiveMQ, C=Mosquitto), herkes aynı kodla aynı sunucuya bağlanır. Bağlanamıyorsan VPN/güvenlik duvarını kapat, yeni oda kur. Yeşil nokta bağlıyız demek; üstüne gelince sunucu adı görünür.`],
+    [['sohbet','zar','chat','haber','/me','rp'],
+     `💬 Sohbet: /zar → 1–100 zar atar • /me eylem → "* Adın eylem" yazar • Haber Ajansı savaş ilanı, işgal ve barışı otomatik duyurur • Kendi mesajını 🗑️ ile silebilirsin.`],
+    [['hiz','durdur','1x','5x','zaman','tarih'],
+     `⏱️ Üstteki ⏸ ve 1x–5x düğmeleri oyun hızını belirler (yalnızca host). Her tik bir oyun günüdür; haftalık gelir 7 günde bir işler.`],
+    [['strateji','taktik','ipucu','tavsiye','nasil kazan','kazanma','ne yapmaliyim'],
+     `🧠 İpuçları: 1) Önce ekonomi yatırımı, sonra ordu. 2) Kale sınır eyaletlerine. 3) Orduları dağıtma, birleştirip saldır. 4) Savaşmadan önce müttefik kur, askeri erişim al. 5) Küçük komşudan başla; eyaletleri tek tek al. 6) Vasal kökenli ülkeler ek gelir getirir. Resmi bir kazanma koşulu yok; hedefi RP ile siz belirlersiniz.`],
+    [['sen kimsin','kimsin','yapay zeka','claude','api'],
+     `🤖 Ben oyunun yerleşik rehberiyim: oyun kurallarını bilen, anahtar kelimelerle çalışan bir yardımcıyım. ⚙️ Claude'dan Anthropic API anahtarını girersen aynı bilgilerle gerçek Claude ile sohbet edersin.`]
+  ];
+  const AI_CHIPS = ['Nasıl başlarım?', 'Ordu nasıl birleştirilir?', 'Barış nasıl yapılır?', 'Savaş nasıl ilan edilir?', 'Ekonomi nasıl işler?', 'Mobilde nasıl oynarım?'];
+  const AI_MODEL = 'claude-sonnet-5-5';
+  const aiState = { hist: [], busy: false, key: '' };
+  try { aiState.key = localStorage.getItem('msz_ai_key') || ''; } catch (_) {}
+  const nrm = t => String(t || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function aiLocal(q) {
+    const n = nrm(q);
+    if (/^(selam|merhaba|hey|slm|naber)/.test(n)) return 'Selam komutan! Oyunla ilgili her şeyi sorabilirsin: başlangıç, ordu, savaş, barış, ekonomi, diplomasi, mobil kontroller…';
+    if (/(hepsi|her sey|ozet|rehber|ogret)/.test(n)) return KB.slice(0, 4).map(k => k[1]).join('\n\n') + '\n\nDevamı için konu sor: ordu, savaş, işgal, barış, ekonomi, diplomasi, multiplayer…';
+    let best = null, bs = 0;
+    KB.forEach(([keys, ans]) => { let sc = 0; keys.forEach(k => { if (n.includes(k)) sc += k.length; }); if (sc > bs) { bs = sc; best = ans; } });
+    return best || 'Bunu tam anlayamadım. Şunları sorabilirsin: başlangıç, kontroller, mobil, eyalet, ekonomi, araştırma, ordu, savaş, işgal/kale, diplomasi, barış/vasal, moral, multiplayer, sohbet komutları, strateji.';
+  }
+  function aiAdd(role, text) {
+    const box = document.getElementById('ai-messages');
+    const d = document.createElement('div');
+    d.className = 'max-w-[92%] px-2.5 py-2 rounded-xl whitespace-pre-wrap leading-snug ' + (role === 'user' ? 'ml-auto bg-violet-600 text-white' : 'bg-slate-800 text-slate-100 border border-slate-700');
+    d.textContent = text;
+    box.appendChild(d); box.scrollTop = box.scrollHeight;
+    return d;
+  }
+  async function aiClaude(q) {
+    const sys = 'Sen "MSZ World RP 1939" adlı tarayıcı strateji oyununun Türkçe rehberisin. Kısa, net ve arkadaşça cevap ver. Aşağıdaki oyun kurallarına dayan; bilmediğini uydurma, "bu oyunda yok" de.\n\n' + KB.map(k => k[1]).join('\n\n');
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': aiState.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 700, system: sys, messages: aiState.hist.slice(-10) })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error((data && data.error && data.error.message) || ('HTTP ' + res.status));
+    return (data.content || []).map(c => c.text || '').join('').trim() || '…';
+  }
+  async function aiAsk(q) {
+    if (aiState.busy || !q.trim()) return;
+    aiAdd('user', q); aiState.hist.push({ role: 'user', content: q });
+    const wait = aiAdd('ai', '…');
+    aiState.busy = true;
+    let ans;
+    if (aiState.key) {
+      try { ans = await aiClaude(q); }
+      catch (e) { ans = '⚠️ Claude API hatası: ' + e.message + '\n\nYerleşik rehber cevabı:\n' + aiLocal(q); }
+    } else ans = aiLocal(q);
+    wait.textContent = ans; aiState.hist.push({ role: 'assistant', content: ans });
+    aiState.busy = false;
+    document.getElementById('ai-messages').scrollTop = 1e6;
+  }
+  function aiRefreshMode() {
+    document.getElementById('ai-mode').textContent = aiState.key ? `Claude modu (${AI_MODEL})` : 'Yerleşik rehber modu (kural tabanlı) • ⚙️ ile Claude bağla';
+  }
+  (() => {
+    const $ = id => document.getElementById(id);
+    const open = () => {
+      $('ai-modal').classList.remove('hidden');
+      if (!$('ai-messages').children.length) aiAdd('ai', 'Selam! Ben Rehber AI 🤖 Oyunu baştan sona öğretebilirim: başlangıç, kontroller, ordu, savaş, işgal, barış, ekonomi, diplomasi, multiplayer, mobil… Aşağıdan bir soru seç ya da yaz.\n\nNot: Şu an yerleşik, kural tabanlı rehber modundayım. ⚙️ Claude ile API anahtarı girersen gerçek Claude ile sohbet edersin.');
+      aiRefreshMode(); $('ai-input').focus();
+    };
+    $('btn-open-ai').onclick = open; $('btn-open-ai-hud').onclick = open;
+    $('btn-ai-close').onclick = () => $('ai-modal').classList.add('hidden');
+    $('btn-ai-settings').onclick = () => { $('ai-settings').classList.toggle('hidden'); $('ai-key-input').value = aiState.key; };
+    $('btn-ai-key-save').onclick = () => { aiState.key = $('ai-key-input').value.trim(); try { localStorage.setItem('msz_ai_key', aiState.key); } catch (_) {} aiRefreshMode(); showDiplomaticToast(aiState.key ? '🤖 Claude modu açıldı' : 'Yerleşik rehber modu'); };
+    $('btn-ai-key-clear').onclick = () => { aiState.key = ''; $('ai-key-input').value = ''; try { localStorage.removeItem('msz_ai_key'); } catch (_) {} aiRefreshMode(); };
+    AI_CHIPS.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'px-2 py-1 rounded-full bg-slate-800 border border-slate-600 text-[11px] text-violet-200 shrink-0'; b.textContent = c; b.onclick = () => aiAsk(c); $('ai-chips').appendChild(b); });
+    $('ai-form').onsubmit = e => { e.preventDefault(); const v = $('ai-input').value; $('ai-input').value = ''; aiAsk(v); };
+  })();
 
   fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
     .then(res => { if (!res.ok) throw new Error('Harita verisi yüklenemedi'); return res.json(); })
