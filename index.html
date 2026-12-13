@@ -124,7 +124,6 @@
     .headline.flash { background: #7f1d1d; color: #fff; border-color: #fecaca; }
     .headline.flash .hl-txt { font-size: 19px; }
   </style>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🪖</text></svg>">
 </head>
 <body>
 
@@ -3072,7 +3071,18 @@
     `🆕 v1.7: • Deniz eyaletleri: açık sulara herkes girer; ordular bir seferde en fazla ~3800 km ilerler, okyanus aşmak için deniz eyaletleri üzerinden kademeli git. • Borç: ordu bakımı (birlik başı 2💰/hafta) geliri aşarsa hazine eksiye düşer, moral −6/hafta. • Vasal, gelirinin %25'ini lordun'a öder; vasal 🏛️ Yönetim'den bağımsızlık ilan edebilir. • Host düşerse en eski oyuncu host olur. • 🏛️ Yönetim: devlet adı, lider, ideoloji, bayrak, renk. • Yabancı ülke: 💸 altın / 👥 insan gücü gönder, 📜 ultimatom (seçili eyaleti ister), 🛡️ bağımsızlık garantisi (saldırı = garantörle savaş). Kendi eyaletin: 🎁 hediye et. • 📰 Manşet 100💰 / Flaş 150💰. • 🤝 Pakt: çoklu ittifak, sohbette /p mesaj.`]);
 
   // ===================== v1.8 =====================
-  function canSeeArmy(a) { const me = profile.nationId; if (!me) return false; return a.nationId === me || areAllies(me, a.nationId) || isVassalOf(a.nationId, me) || isVassalOf(me, a.nationId); }
+  function canSeeArmy(a) {
+    const me = profile.nationId; if (!me) return false;
+    if (a.nationId === me || areAllies(me, a.nationId) || isVassalOf(a.nationId, me) || isVassalOf(me, a.nationId)) return true;
+    const reg = game.regions.find(r => r.id === a.regionId);
+    if (reg && reg.owner === me) return true; // kendi topraklarımızdaki düşman
+    const now = Date.now();
+    if (!game._vis || now - game._vis.t > 400) { // yakınlık için kendi eyalet ve ordu konumlarını önbelleğe al
+      game._vis = { t: now, pts: game.regions.filter(r => !r.sea && r.owner === me).map(r => r.centroid).concat(game.armies.filter(x => x.nationId === me).map(x => Array.isArray(x.position) ? x.position : (game.regions.find(r => r.id === x.regionId) || {}).centroid).filter(Boolean)) };
+    }
+    const pos = Array.isArray(a.position) ? a.position : (reg && reg.centroid);
+    return !!pos && game._vis.pts.some(p => d3.geoDistance(p, pos) < 0.09); // ≈ 570 km
+  }
   const KN18 = { ally: 'ittifak', access: 'askeri erişim', trade: 'teknoloji takası', invite: 'davet', peace: 'barış', pactinvite: 'pakt daveti', guarantee: 'garanti', defpact: 'savunma paktı' };
   function botDecide(kind, from, to) {
     const r = getRelation(from, to);
@@ -3155,7 +3165,7 @@
     });
   }
   KB.push([['v1.8', 'bot', 'fiyat', 'pahali', 'gorus', 'gizli', 'sis', 'teklif', 'savunma pakti'],
-    `🆕 v1.8: • Fiyatlar 4x: tümen 720💰+160👥, yatırım 1000💰, kale 1600💰, teknoloji 1600💰, manşet 400/600💰. • Sadece kendi, müttefik ve vasal ordularını görürsün. • Botlar ekonomi yatırımı yapar, ordu basar, komşularına savaş açar. • İttifak, erişim, davet, barış, garanti, savunma paktı, pakt daveti tekliflerini oyuncu da bot da kabul/reddeder (bot ilişkiye ve savaş durumuna bakar).`]);
+    `🆕 v1.8: • Fiyatlar 4x: tümen 720💰+160👥, yatırım 1000💰, kale 1600💰, teknoloji 1600💰, manşet 400/600💰. • Düşman ordularını sadece topraklarında veya yakınında (~570 km) görürsün; müttefik/vasal ordularını her yerde görürsün. • Botlar ekonomi yatırımı yapar, ordu basar, komşularına savaş açar. • İttifak, erişim, davet, barış, garanti, savunma paktı, pakt daveti tekliflerini oyuncu da bot da kabul/reddeder (bot ilişkiye ve savaş durumuna bakar).`]);
 
   fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
     .then(res => { if (!res.ok) throw new Error('Harita verisi yüklenemedi'); return res.json(); })
