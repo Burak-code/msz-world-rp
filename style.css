@@ -1,0 +1,158 @@
+  * { box-sizing: border-box; user-select: none; }
+    body, html {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #1e2127; color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    #map-container {
+      width: 100vw; height: 100vh; background: #23272e;
+      position: relative; overflow: hidden; cursor: grab;
+    }
+    #map-container:active { cursor: grabbing; }
+    .region-poly {
+      stroke: rgba(15, 23, 42, 0.85);
+      stroke-width: 0.22px;
+      cursor: pointer;
+      transition: fill 0.35s ease, filter 0.15s, stroke 0.2s, stroke-width 0.2s;
+    }
+    .region-poly:hover { filter: brightness(1.18); }
+    .region-selected {
+      stroke: #fbbf24 !important;
+      stroke-width: 0.5px !important;
+      filter: brightness(1.12);
+    }
+    .region-peace-brush {
+      stroke: #22c55e !important;
+      stroke-width: 0.55px !important;
+      filter: brightness(1.32);
+    }
+    .region-occupying {
+      stroke: #f97316 !important;
+      stroke-width: 0.6px !important;
+      animation: occupyPulse 1.4s ease-in-out infinite;
+    }
+    @keyframes occupyPulse {
+      0%, 100% { stroke-opacity: 0.7; filter: brightness(1.05); }
+      50% { stroke-opacity: 1; filter: brightness(1.25) drop-shadow(0 0 4px #f97316); }
+    }
+    .army-badge { cursor: pointer; }
+    .army-badge:hover rect.badge-bg { filter: brightness(1.3); stroke: #fff; stroke-width: 0.2px; }
+    .army-selected rect.badge-bg {
+      stroke: #fbbf24 !important;
+      stroke-width: 0.28px !important;
+      filter: brightness(1.25);
+    }
+    .glass {
+      background: rgba(17, 20, 26, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+    }
+    .btn-game {
+      transition: all 0.18s ease;
+    }
+    .btn-game:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-game:active { transform: translateY(0); }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    #selection-box {
+      position: fixed; border: 1px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.18);
+      pointer-events: none; display: none; z-index: 40;
+    }
+    @keyframes feedIn { from { opacity: 0; transform: translateX(-24px) scale(.96); } to { opacity: 1; transform: none; } }
+    @keyframes feedOut { to { opacity: 0; transform: translateX(-24px) scale(.96); } }
+    .diplomatic-toast { animation: feedIn .34s cubic-bezier(.2,.8,.2,1) forwards; text-align: left; }
+    @keyframes fortGlow {
+      0%, 100% { opacity: 0.85; }
+      50% { opacity: 1; }
+    }
+    .fort-icon { animation: fortGlow 2.2s ease-in-out infinite; pointer-events: none; }
+    .occupy-label {
+      font-size: 2.2px;
+      font-weight: 800;
+      fill: #fff;
+      paint-order: stroke;
+      stroke: #0f172a;
+      stroke-width: 0.35px;
+      pointer-events: none;
+    }
+    .progress-ring { pointer-events: none; }
+    input, textarea { user-select: text; -webkit-user-select: text; }
+    #ai-messages, #ai-messages * { user-select: text; -webkit-user-select: text; }
+    :root { --hud-h: 48px; }
+    #lobby-players-panel, #side-inspector { top: calc(var(--hud-h, 48px) + 8px); }
+    #active-wars-hud > button { pointer-events: auto; }
+    .army-badge { -webkit-touch-callout: none; }
+    #chat-widget > div:first-child { cursor: pointer; }
+    @media (max-width: 768px) {
+      #top-hud { height: auto !important; flex-wrap: wrap; padding: 4px 8px; row-gap: 4px; }
+      #top-hud > div { flex-wrap: wrap; gap: 6px; }
+      #hud-resources:not(.hidden) { display: flex !important; flex-wrap: wrap; gap: 6px; padding: 2px 6px; font-size: 10px; }
+      #lobby-players-panel { width: 10.5rem; padding: 8px; font-size: 10px; }
+      #side-inspector, #side-inspector.diplomacy-inspector { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 44vh; }
+      body.army-bar-on #side-inspector, body.army-bar-on #side-inspector.diplomacy-inspector { bottom: 3.9rem; max-height: 36vh; }
+      #chat-widget { top: calc(var(--hud-h, 48px) + 8px); right: 8px; bottom: auto; width: min(15rem, 52vw); }
+      #chat-widget.collapsed #chat-messages, #chat-widget.collapsed #chat-form { display: none; }
+      #peace-modal { max-height: 62vh; overflow-y: auto; bottom: 8px; }
+      #lobby-modal { align-items: flex-start; overflow-y: auto; }
+      .speed-btn { padding: 6px 8px; }
+      #side-inspector button { min-height: 34px; }
+    }
+    .region-sea { stroke: rgba(56,100,150,.35); stroke-width: .15px; }
+    .region-sea:hover { filter: brightness(1.35); }
+    #headline-layer { position: fixed; left: 50%; top: calc(var(--hud-h,48px) + 4px); transform: translateX(-50%); z-index: 55; width: min(92vw, 40rem); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+    @keyframes hlIn { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+    .headline { background: #f5efd9; color: #1c1917; border: 2px solid #1c1917; border-radius: 6px; padding: 8px 12px; font-family: Georgia, serif; box-shadow: 0 8px 28px rgba(0,0,0,.6); animation: hlIn .3s ease-out; user-select: text; }
+    .headline .hl-src { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
+    .headline .hl-txt { font-size: 15px; font-weight: 800; line-height: 1.25; margin-top: 2px; }
+    .headline.flash { background: #7f1d1d; color: #fff; border-color: #fecaca; }
+    .headline.flash .hl-txt { font-size: 19px; }
+
+    /* ===== v1.9: animasyonlar & akıcı geçişler ===== */
+    html { scroll-behavior: smooth; }
+    .toast-out { animation: feedOut .3s ease-in forwards !important; }
+    .headline { width: 100%; }
+    .headline .hl-txt { font-size: 13px; }
+    .headline.flash .hl-txt { font-size: 15px; }
+    .headline.flash { animation: hlIn .3s ease-out, flashPulse 1.2s ease-in-out 3; }
+    @keyframes flashPulse { 50% { box-shadow: 0 0 0 3px rgba(254,202,202,.6), 0 8px 28px rgba(0,0,0,.6); } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes panelIn { from { opacity: 0; translate: 0 16px; scale: .97; } to { opacity: 1; translate: 0 0; scale: 1; } }
+    @keyframes sideIn { from { opacity: 0; translate: 26px 0; } to { opacity: 1; translate: 0 0; } }
+    @keyframes hudIn { from { opacity: 0; translate: 0 -100%; } to { opacity: 1; translate: 0 0; } }
+    @keyframes shine { to { background-position: 200% center; } }
+    @keyframes selPulse { 0%,100% { stroke-opacity: .75; } 50% { stroke-opacity: 1; filter: brightness(1.25) drop-shadow(0 0 3px #fbbf24); } }
+    @keyframes swordPulse { 50% { opacity: .5; } }
+    #side-inspector { animation: sideIn .28s cubic-bezier(.2,.8,.2,1); }
+    #peace-modal, #gov-modal > div, #news-modal > div, #pact-modal > div, #ai-modal > div, #lobby-modal > div { animation: panelIn .32s cubic-bezier(.2,.8,.2,1); }
+    #gov-modal, #news-modal, #pact-modal, #ai-modal, #lobby-modal { animation: fadeIn .25s ease-out; }
+    #top-hud { animation: hudIn .6s cubic-bezier(.2,.8,.2,1); }
+    #lobby-players-panel, #chat-widget { animation: fadeIn .6s ease-out; }
+    button, select, input[type=range] { transition: background-color .2s, border-color .2s, color .2s, filter .2s, transform .15s, box-shadow .2s, opacity .2s; }
+    button:not(:disabled):active { transform: scale(.96); }
+    button:disabled { cursor: not-allowed; }
+    .glass { transition: box-shadow .3s, border-color .3s; }
+    .glass:hover { border-color: rgba(251,191,36,.35); }
+    #lobby-modal h1 { color: #fff; }
+    #map-container { background: radial-gradient(ellipse at center, #2a303a 0%, #1c2027 100%); }
+    .region-poly { transition: fill .6s ease, filter .2s, stroke .25s, stroke-width .25s; }
+    .region-selected { animation: none !important; }
+    .army-badge { transition: transform .7s ease-in-out; }
+    .battle-sword { animation: swordPulse 1s ease-in-out infinite; }
+    #mqtt-dot { transition: background-color .4s; }
+    #aggr-slider { accent-color: #f59e0b; width: 100%; }
+    @media (max-width: 768px) {
+      #diplo-alert-container { width: min(18rem, 64vw); }
+      body:has(#side-inspector:not(.hidden)) #diplo-alert-container { bottom: calc(44vh + 14px); }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+    .moon-link { fill: none; stroke: #ef4444; stroke-width: 2; stroke-dasharray: 7 8; vector-effect: non-scaling-stroke; opacity: .85; animation: dashFlow 1.6s linear infinite; pointer-events: none; }
+    .move-line { stroke: #fff; stroke-width: 1.6; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; opacity: .9; animation: dashFlow .9s linear infinite; pointer-events: none; }
+    @keyframes dashFlow { to { stroke-dashoffset: -22; } }
+    .moon-body { cursor: pointer; filter: drop-shadow(0 0 22px rgba(226,232,240,.35)); transition: filter .3s; }
+    .moon-body:hover { filter: drop-shadow(0 0 30px rgba(254,240,138,.6)) brightness(1.1); }
+    .moon-label { pointer-events: none; fill: #e2e8f0; font-weight: 800; paint-order: stroke; stroke: #0f172a; stroke-width: 6px; }
+/* v2.3: vergi/maaş seçimi (Tailwind çakışmasını önler) */
+.gov-sel { border-color: #fbbf24 !important; background-color: rgba(245, 158, 11, 0.22) !important; }
+.tax-btn, .wage-btn { cursor: pointer; }
