@@ -60,6 +60,16 @@
   const NATION_FLAG_ISO2 = {
     ITA:'it', ENG:'gb', FRA:'fr', TUR:'tr', USA:'us', JAP:'jp', CHI:'tw', POL:'pl', ROM:'ro', YUG:'rs', GRE:'gr', BUL:'bg', HUN:'hu', SPA:'es', POR:'pt', SWE:'se', NOR:'no', FIN:'fi', BEL:'be', HOL:'nl', SWI:'ch', DEN:'dk', BAL:'lt', IRN:'ir', AFG:'af', SAU:'sa', THA:'th', BRA:'br', ARG:'ar', MEX:'mx', COL:'co', CEN:'cr', ETH:'et', LIB:'lr', IRL:'ie', NEP:'np', MOL:'md', KOS:'xk', PAL:'ps'
   };
+  // Başkent koordinatları [boylam, enlem] — bayrak bu noktaya konur
+  const CAPITALS = {
+    GER:[13.40,52.52], SOV:[37.62,55.75], ITA:[12.50,41.90], ENG:[-0.13,51.51], FRA:[2.35,48.86], TUR:[32.86,39.93],
+    USA:[-77.04,38.91], JAP:[139.69,35.69], CHI:[118.80,32.06], POL:[21.01,52.23], ROM:[26.10,44.43], YUG:[20.46,44.79],
+    GRE:[23.73,37.98], BUL:[23.32,42.70], HUN:[19.04,47.50], SPA:[-3.70,40.42], POR:[-9.14,38.72], SWE:[18.07,59.33],
+    NOR:[10.75,59.91], FIN:[24.94,60.17], BEL:[4.35,50.85], HOL:[4.90,52.37], SWI:[7.45,46.95], DEN:[12.57,55.68],
+    BAL:[24.11,56.95], IRN:[51.39,35.69], AFG:[69.18,34.53], SAU:[46.68,24.71], THA:[100.50,13.75], BRA:[-43.17,-22.91],
+    ARG:[-58.38,-34.60], MEX:[-99.13,19.43], COL:[-74.07,4.71], CEN:[-90.51,14.63], ETH:[38.74,9.03], LIB:[-10.80,6.30],
+    IRL:[-6.26,53.35], NEP:[85.32,27.72], MOL:[28.86,47.01], KOS:[21.17,42.66], PAL:[35.22,31.77]
+  };
   const NATION_POPULATION_M = { GER:79, SOV:170, ITA:44, ENG:47, FRA:42, TUR:17, USA:131, JAP:71, CHI:500, POL:35, ROM:20, YUG:15, GRE:7, BUL:6, HUN:9, SPA:25, POR:7, SWE:6, NOR:3, FIN:4, BEL:8, HOL:8, SWI:4, DEN:4, BAL:5, IRN:15, AFG:10, SAU:3, THA:15, BRA:41, ARG:14, MEX:19, COL:9, CEN:12, ETH:17, LIB:1, IRL:3, NEP:6, MOL:2, KOS:1, PAL:1 };
 
   const game = {
@@ -409,14 +419,14 @@
       });
 
     // İşgal progress yazısı + kale ikonu
-    const overlayData = game.regions.filter(r => (r.occupyProgress > 0 && r.occupyBy) || (r.fortLvl > 0));
+    const overlayData = game.regions.filter(r => (r.occupyProgress > 0 && r.occupyBy) || (r.fortLvl > 0) || (r.academies > 0));
     const overlays = overlaysLayer.selectAll('g.region-overlay')
       .data(overlayData, d => d.id)
       .join(
         enter => {
           const g = enter.append('g').attr('class', 'region-overlay');
           g.append('text').attr('class', 'occupy-label').attr('text-anchor', 'middle').attr('dy', '2.6em');
-          g.append('text').attr('class', 'fort-icon').attr('text-anchor', 'middle').attr('font-size', '3.4px').attr('dy', '0.35em');
+          g.append('text').attr('class', 'fort-icon').attr('text-anchor', 'middle').attr('font-size', '1.7px').attr('dy', '0.35em');
           return g;
         },
         update => update,
@@ -437,10 +447,11 @@
       .attr('fill', '#fdba74');
 
     overlays.select('.fort-icon')
-      .style('display', d => (d.fortLvl > 0) ? 'block' : 'none')
-      .text(d => '🏰')
+      .text(d => `${d.fortLvl > 0 ? '🏰' : ''}${d.academies > 0 ? '🏢' : ''}`)
+      .style('display', d => (d.fortLvl > 0 || d.academies > 0) ? 'block' : 'none')
       .attr('opacity', d => 0.7 + (d.fortLvl || 0) * 0.1);
 
+    renderRankBadges();
     const diplo = game.mapMode === 'diplomacy';
     regionsLayer.selectAll('path.region-poly').style('stroke', diplo ? 'none' : null);
     const dipPath = regionsLayer.selectAll('path.diplo-border').data(diplo ? [1] : []).join('path')
@@ -482,27 +493,42 @@
 
   function renderArmiesAndBattles() {
     renderMoveLines();
-    const battleRegions = [...new Set(game.armies.filter(a => a.inBattle && canSeeArmy(a)).map(a => a.regionId))];
-    battlesLayer.selectAll('text.battle-sword')
-      .data(battleRegions, d => d)
-      .join('text')
-      .attr('class', 'battle-sword')
-      .attr('x', rid => {
-        const reg = game.regions.find(r => r.id === rid);
-        const pt = projection(reg?.centroid || [0, 0]);
-        return pt ? pt[0] : 0;
-      })
-      .attr('y', rid => {
-        const reg = game.regions.find(r => r.id === rid);
-        const pt = projection(reg?.centroid || [0, 0]);
-        return pt ? pt[1] - 2.5 : 0;
-      })
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '3.6px')
-      .text('⚔️');
+    // v2.3: savaştaki ordular aynı eyalette tek rozette birleşir: [bayrak sayı] ⚔️ [sayı bayrak]
+    const battleInfos = [...new Set(game.armies.filter(a => a.inBattle && canSeeArmy(a)).map(a => a.regionId))].map(rid => {
+      const sums = {};
+      game.armies.filter(a => a.regionId === rid && a.inBattle && canSeeArmy(a)).forEach(a => { sums[a.nationId] = (sums[a.nationId] || 0) + (Number(a.count) || 0); });
+      return { regionId: rid, sides: Object.keys(sums).slice(0, 2).map(id => ({ id, sum: sums[id] })) };
+    }).filter(b => b.sides.length);
+    const nationOf = id => (id && game.nations[id]) || {};
+    const battleGroups = battlesLayer.selectAll('g.battle-badge')
+      .data(battleInfos, d => d.regionId)
+      .join(enter => {
+        const g = enter.append('g').attr('class', 'battle-badge').attr('pointer-events', 'none');
+        g.append('rect').attr('x', -4.6).attr('y', -1.4).attr('width', 9.2).attr('height', 2.8).attr('rx', 0.4).attr('fill', '#0f172a').attr('stroke', '#fbbf24').attr('stroke-width', 0.15).attr('opacity', 0.95);
+        g.append('image').attr('class', 'bb-flag-a').attr('x', -4.2).attr('y', -1.0).attr('width', 1.6).attr('height', 2.0).attr('preserveAspectRatio', 'xMidYMid meet');
+        g.append('text').attr('class', 'bb-emoji-a').attr('x', -3.4).attr('y', 0.5).attr('text-anchor', 'middle').attr('font-size', '1.6px');
+        g.append('text').attr('class', 'bb-pct-a').attr('x', -1.5).attr('y', 0.5).attr('text-anchor', 'middle').attr('font-size', '1.2px').attr('font-weight', 'bold');
+        g.append('text').attr('class', 'bb-sword').attr('x', 0).attr('y', 0.5).attr('text-anchor', 'middle').attr('font-size', '1.6px').text('⚔️');
+        g.append('text').attr('class', 'bb-pct-b').attr('x', 1.5).attr('y', 0.5).attr('text-anchor', 'middle').attr('font-size', '1.2px').attr('font-weight', 'bold');
+        g.append('image').attr('class', 'bb-flag-b').attr('x', 3.0).attr('y', -1.0).attr('width', 1.6).attr('height', 2.0).attr('preserveAspectRatio', 'xMidYMid meet');
+        g.append('text').attr('class', 'bb-emoji-b').attr('x', 3.8).attr('y', 0.5).attr('text-anchor', 'middle').attr('font-size', '1.6px');
+        return g;
+      });
+    battleGroups.attr('transform', d => {
+      const reg = game.regions.find(r => r.id === d.regionId);
+      const pt = projection(reg?.centroid || [0, 0]) || [0, 0];
+      return `translate(${pt[0]}, ${pt[1] - 4})`;
+    });
+    const sA = d => nationOf(d.sides[0] && d.sides[0].id), sB = d => nationOf(d.sides[1] && d.sides[1].id);
+    battleGroups.select('image.bb-flag-a').attr('href', d => sA(d).flagSvg || '').style('display', d => sA(d).flagSvg ? 'block' : 'none');
+    battleGroups.select('text.bb-emoji-a').text(d => sA(d).flag || '🏳️').style('display', d => sA(d).flagSvg ? 'none' : 'block');
+    battleGroups.select('text.bb-pct-a').text(d => d.sides[0].sum.toFixed(1)).attr('fill', d => sA(d).color || '#fff');
+    battleGroups.select('image.bb-flag-b').attr('href', d => sB(d).flagSvg || '').style('display', d => sB(d).flagSvg ? 'block' : 'none');
+    battleGroups.select('text.bb-emoji-b').text(d => sB(d).flag || '🏳️').style('display', d => sB(d).flagSvg ? 'none' : 'block');
+    battleGroups.select('text.bb-pct-b').text(d => d.sides[1] ? d.sides[1].sum.toFixed(1) : '—').attr('fill', d => sB(d).color || '#fff');
 
     const armyGroups = armiesLayer.selectAll('g.army-badge')
-      .data(game.armies.filter(canSeeArmy), d => d.id)
+      .data(game.armies.filter(a => canSeeArmy(a) && !a.inBattle), d => d.id)
       .join(enter => {
         const g = enter.append('g').attr('class', 'army-badge');
         g.append('rect').attr('class', 'hit').attr('x', -2.6).attr('y', -1.7).attr('width', 5.2).attr('height', 3.4).attr('fill', 'transparent');
@@ -532,7 +558,7 @@
         }
         const stackIdx = game.armies.filter(a => a.regionId === d.regionId && a.id <= d.id).length - 1;
         y += stackIdx * 1.4;
-        return `translate(${x}, ${y}) scale(0.5)`;
+        return `translate(${x}, ${y}) scale(0.75)`;
       })
       .on('click', (e, d) => {
         e.stopPropagation();
@@ -700,6 +726,7 @@
       return;
     }
     game.selectedRegionId = reg.id;
+    if (game.buildType && !reg.sea) buildHere(reg, game.buildType);
     updateInspector();
     renderMap();
   }
@@ -755,13 +782,15 @@
         document.getElementById('insp-own-controls').classList.remove('hidden');
         document.getElementById('insp-foreign-controls').classList.add('hidden');
         document.getElementById('insp-eco-lvl').textContent = reg.ecoLvl;
-        document.getElementById('insp-sci-lvl').textContent = reg.sciLvl;
+        document.getElementById('insp-sci-lvl').textContent = reg.academies || 0;
+        { const b = document.getElementById('btn-invest-eco'); const iv = reg.invest; const pct = iv ? Math.round(iv.progress * 100) : 0;
+          if (b) b.innerHTML = investBtnHtml(reg); }
         document.getElementById('insp-fort-lvl').textContent = reg.fortLvl || 0;
         refreshGiftTargets();
         const fortBtn = document.getElementById('btn-build-fort');
         if (fortBtn) {
           fortBtn.disabled = (reg.fortLvl || 0) >= 3;
-          fortBtn.textContent = (reg.fortLvl || 0) >= 3 ? '🏰 Maksimum Kale (Sv.3)' : `🏯 Kale İnşa / Yükselt (1600💰) → Sv.${(reg.fortLvl||0)+1}`;
+          fortBtn.textContent = (reg.fortLvl || 0) >= 3 ? '🏰 Maksimum Kale (Sv.3)' : `🏯 Kale İnşa / Yükselt (${fortCost(nat)}💰) → Sv.${(reg.fortLvl||0)+1}`;
         }
       } else if (profile.nationId && reg.owner !== profile.nationId) {
         document.getElementById('insp-own-controls').classList.add('hidden');
@@ -901,30 +930,20 @@
     if (!game.started) return showDiplomaticToast('Yatırım için oyunun başlamasını bekle.');
     const reg = game.regions.find(r => r.id === game.selectedRegionId);
     const nat = game.nations[profile.nationId];
-    if (!reg || !nat || nat.gold < 1000) return;
+    if (!reg || !nat || reg.owner !== nat.id) return;
+    if (nat.gold < 1000) return showDiplomaticToast('Yetersiz altın (1000💰 gerekli).');
     nat.gold -= 1000;
-    reg.ecoLvl++;
+    startOrQueueInvest(nat, reg);
     updateTopHUD(); updateInspector();
-    broadcastAction({ type: 'INVEST', regId: reg.id, kind: 'eco', nationId: nat.id });
-  };
-
-  document.getElementById('btn-invest-sci').onclick = () => {
-    if (!game.started) return showDiplomaticToast('Yatırım için oyunun başlamasını bekle.');
-    const reg = game.regions.find(r => r.id === game.selectedRegionId);
-    const nat = game.nations[profile.nationId];
-    if (!reg || !nat || nat.gold < 1000) return;
-    nat.gold -= 1000;
-    reg.sciLvl++;
-    updateTopHUD(); updateInspector();
-    broadcastAction({ type: 'INVEST', regId: reg.id, kind: 'sci', nationId: nat.id });
+    broadcastAction({ type: 'INVEST', regId: reg.id, nationId: nat.id });
   };
 
   document.getElementById('btn-recruit-army').onclick = () => {
     if (!game.started) return showDiplomaticToast('Asker basmak için oyunun başlamasını bekle.');
     const reg = game.regions.find(r => r.id === game.selectedRegionId);
     const nat = game.nations[profile.nationId];
-    if (!reg || !nat || nat.gold < 720 || nat.mp < 160) return;
-    nat.gold -= 720; nat.mp -= 160;
+    if (!reg || !nat || nat.gold < 5000 || nat.mp < 160) return showDiplomaticToast('Asker basmak için 5000💰 ve 160👥 gerekli.');
+    nat.gold -= 5000; nat.mp -= 160;
     const armyId = 'A_' + profile.id.slice(0,6) + '_' + Date.now().toString(36);
     spawnArmy(nat.id, reg.id, 3, armyId);
     updateTopHUD(); renderArmiesAndBattles();
@@ -932,17 +951,7 @@
   };
 
   document.getElementById('btn-build-fort').onclick = () => {
-    if (!game.started) return showDiplomaticToast('Kale inşası için oyunun başlamasını bekle.');
-    const reg = game.regions.find(r => r.id === game.selectedRegionId);
-    const nat = game.nations[profile.nationId];
-    if (!reg || !nat || reg.owner !== nat.id) return;
-    if ((reg.fortLvl || 0) >= 3) return showDiplomaticToast('Bu eyalette kale maksimum seviyede.');
-    if (nat.gold < 1600) return showDiplomaticToast('Yetersiz altın (1600💰 gerekli).');
-    nat.gold -= 1600;
-    reg.fortLvl = (reg.fortLvl || 0) + 1;
-    updateTopHUD(); updateInspector(); renderMap();
-    broadcastAction({ type: 'BUILD_FORT', regId: reg.id, nationId: nat.id, fortLvl: reg.fortLvl });
-    showDiplomaticToast(`🏰 ${reg.name} kalesi Sv.${reg.fortLvl} oldu! İşgal süresi: ${reg.fortLvl > 0 ? 6 : 3} gün`);
+    buildHere(game.regions.find(r => r.id === game.selectedRegionId), 'fort');
   };
 
   document.getElementById('btn-army-move-mode').onclick = () => {
@@ -1453,11 +1462,133 @@
     };
   });
 
+  // ===== v2.3 yardımcılar =====
+  function researchMonthly(nat) {
+    const acad = game.regions.filter(r => r.owner === nat.id).reduce((s, r) => s + (r.academies || 0), 0);
+    return 50 + acad * 100;
+  }
+  function investBtnHtml(reg) {
+    const iv = reg && reg.invest;
+    if (!iv) return '+ Yatırım (1000💰)';
+    const pct = Math.round((Number(iv.progress) || 0) * 100);
+    const left = Math.max(0, Math.ceil((1 - (Number(iv.progress) || 0)) * (iv.days || 30)));
+    return `+ Yatırım (1000💰) <b>x${iv.clicks}</b> • %${pct} • ${left} gün kaldı<div class="h-1.5 mt-1 rounded bg-slate-900 overflow-hidden"><div class="h-full bg-amber-300" style="width:${pct}%"></div></div>`;
+  }
+  function fortCost(nat) { return 1600 * Math.pow(2, Number(nat.fortBuilds) || 0); }
+  function invDays(nat) { return Math.max(3, 30 - Math.floor(Math.max(0, (Number(nat.tech) || 20) - 20) / 10) * 3); }
+  // Teknoloji: tam sayı seviye (20'den başlar) + bar (0-100). Bar dolunca seviye +1, bar sıfırlanır.
+  function techTick(nat) {
+    if (nat.tech === undefined || nat.tech === null) nat.tech = 20;
+    if (nat.tech >= 100) { nat.tech = 100; nat.techProgress = 0; return; }
+    nat.techProgress = (Number(nat.techProgress) || 0) + researchMonthly(nat) / 70;
+    while (nat.techProgress >= 100 && nat.tech < 100) { nat.techProgress -= 100; nat.tech = Math.round(nat.tech) + 1; }
+    if (nat.tech >= 100) { nat.tech = 100; nat.techProgress = 0; }
+  }
+  function startOrQueueInvest(nat, reg) {
+    if (!reg.invest || reg.invest.owner !== nat.id) reg.invest = { owner: nat.id, progress: 0, days: invDays(nat), remaining: 1, clicks: 1 };
+    else { reg.invest.remaining++; reg.invest.clicks++; }
+  }
+  function tickInvest(reg) {
+    const inv = reg.invest; if (!inv) return;
+    const nat = game.nations[inv.owner];
+    if (!nat || reg.owner !== inv.owner) { reg.invest = null; return; }
+    inv.progress = (Number(inv.progress) || 0) + 1 / Math.max(1, inv.days || 30);
+    if (inv.progress >= 1) {
+      reg.ecoLvl++; inv.remaining--;
+      announce(`💹 ${reg.name} ekonomisi +1 (yatırım tamamlandı).`);
+      if (inv.remaining > 0) { inv.progress = 0; inv.days = invDays(nat); }
+      else reg.invest = null;
+    }
+  }
+  function wageMul(nid) { const w = game.nations[nid] && game.nations[nid].wage; return w === 'low' ? 1.25 : (w === 'high' ? 1.05 : 1.10); }
+  function buildHere(reg, type) {
+    const nat = game.nations[profile.nationId];
+    if (!reg || reg.sea || !nat || reg.owner !== nat.id) return showDiplomaticToast('İnşaat için kendi eyaletini seç.');
+    if (!game.started) return showDiplomaticToast('İnşaat için oyunun başlamasını bekle.');
+    if (type === 'fort') {
+      if ((reg.fortLvl || 0) >= 3) return showDiplomaticToast('Bu eyalette kale maksimum seviyede.');
+      const cost = fortCost(nat);
+      if (nat.gold < cost) return showDiplomaticToast(`Yetersiz altın (${cost}💰 gerekli).`);
+      nat.gold -= cost; nat.fortBuilds = (Number(nat.fortBuilds) || 0) + 1; reg.fortLvl = (reg.fortLvl || 0) + 1;
+      broadcastAction({ type: 'BUILD_FORT', regId: reg.id, nationId: nat.id, fortLvl: reg.fortLvl });
+      showDiplomaticToast(`🏰 ${reg.name} kalesi Sv.${reg.fortLvl} oldu!`);
+    } else if (type === 'academy') {
+      if ((reg.academies || 0) >= 1) return showDiplomaticToast('Bu toprakta zaten bir bilim akademisi var.');
+      if (nat.gold < 5000) return showDiplomaticToast('Yetersiz altın (5000💰 gerekli).');
+      nat.gold -= 5000; reg.academies = (reg.academies || 0) + 1;
+      broadcastAction({ type: 'BUILD_ACADEMY', regId: reg.id, nationId: nat.id });
+      showDiplomaticToast(`🎓 ${reg.name} bilim akademisi kuruldu (+100 araştırma/ay).`);
+    } else return;
+    updateTopHUD(); updateInspector(); renderMap();
+  }
+
+  // ===== v2.3: Güç sıralaması (ekonomi + teknoloji + nüfus, eşit ağırlık) =====
+  function techVal(n) { return (Number(n.tech) || 0) + (Number(n.techProgress) || 0) / 100; }
+  function escHtml(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+  function computeRanking() {
+    const nats = Object.values(game.nations).filter(n => n && n.id && n.id !== 'SEA' && game.regions.some(r => r.owner === n.id && !r.sea));
+    const eco = {};
+    nats.forEach(n => { eco[n.id] = game.regions.filter(r => r.owner === n.id && !r.sea).reduce((s, r) => s + (Number(r.ecoLvl) || 0), 0); });
+    const maxEco = Math.max(1, ...nats.map(n => eco[n.id]));
+    const maxTech = Math.max(1, ...nats.map(techVal));
+    const maxPop = Math.max(1, ...nats.map(n => Number(n.population) || 0));
+    const rows = nats.map(n => {
+      const score = ((eco[n.id] / maxEco) + (techVal(n) / maxTech) + ((Number(n.population) || 0) / maxPop)) / 3 * 100;
+      return { id: n.id, name: n.name, flag: n.flag, flagSvg: n.flagSvg, eco: eco[n.id], tech: techVal(n), pop: Number(n.population) || 0, score: Math.round(score * 10) / 10 };
+    }).sort((a, b) => b.score - a.score);
+    rows.forEach((r, i) => { r.rank = i + 1; });
+    return rows;
+  }
+  const medalOf = k => (k === 1 ? '🥇' : k === 2 ? '🥈' : k === 3 ? '🥉' : '#' + k);
+  function renderRankPanel() {
+    const body = document.getElementById('rank-body');
+    if (!body) return;
+    body.innerHTML = computeRanking().map(r => `<tr class="border-t border-slate-800 ${r.id === profile.nationId ? 'text-amber-300 font-bold' : ''}">
+      <td class="py-1 pr-2">${medalOf(r.rank)}</td>
+      <td class="py-1 pr-2">${r.flagSvg ? `<img src="${escHtml(r.flagSvg)}" class="inline w-4 h-3 object-cover mr-1" alt="">` : escHtml(r.flag || '🏳️') + ' '}${escHtml(r.name)}</td>
+      <td class="py-1 text-right">${r.eco}</td><td class="py-1 text-right">${Math.floor(r.tech)}</td>
+      <td class="py-1 text-right">${Math.round(r.pop)}</td><td class="py-1 text-right font-bold">${r.score}</td></tr>`).join('');
+  }
+  function renderRankBadges() {
+    let layer = mapLayer.select('#rank-layer');
+    if (layer.empty()) layer = mapLayer.append('g').attr('id', 'rank-layer');
+    // Sıralama tablosu ve butonu sadece diplomasi modunda
+    const diplo = game.mapMode === 'diplomacy';
+    const panel = document.getElementById('rank-panel');
+    const menuBtn = document.getElementById('btn-rank-menu');
+    if (menuBtn) menuBtn.classList.toggle('hidden', !diplo);
+    const inspBtn = document.getElementById('btn-rank-insp'); if (inspBtn) inspBtn.classList.toggle('hidden', !diplo);
+    if (game._rankMode !== game.mapMode) {
+      game._rankMode = game.mapMode;
+      if (panel) { panel.classList.toggle('hidden', !diplo); if (diplo) renderRankPanel(); }
+    }
+    // Bayraklar başkentlerde, her modda; tıklayınca ülkenin diplomasi ekranı (başkent paneli) açılır
+    const data = computeRanking().map(r => {
+      const own = game.regions.filter(x => x.owner === r.id && !x.sea);
+      const cap = own.find(x => x.isCenter) || own.slice().sort((a, b) => (b.ecoLvl || 0) - (a.ecoLvl || 0))[0];
+      return { ...r, cap };
+    }).filter(d => d.cap && d.cap.centroid);
+    const g = layer.selectAll('g.rank-badge').data(data, d => d.id).join(enter => {
+      const e = enter.append('g').attr('class', 'rank-badge').attr('pointer-events', 'all').style('cursor', 'pointer');
+      e.append('rect').attr('x', -0.9).attr('y', -0.7).attr('width', 1.8).attr('height', 1.1).attr('rx', 0.2).attr('fill', '#0f172a').attr('opacity', 0.85);
+      e.append('image').attr('class', 'rk-flag').attr('x', -0.8).attr('y', -0.6).attr('width', 1.6).attr('height', 0.9).attr('preserveAspectRatio', 'xMidYMid meet');
+      e.append('text').attr('class', 'rk-emoji').attr('x', 0).attr('y', 0.15).attr('text-anchor', 'middle').attr('font-size', '0.8px');
+      return e;
+    });
+    g.attr('transform', d => { const pt = CAPITALS[d.id] ? projection(CAPITALS[d.id]) : projection(d.cap.centroid); return pt ? `translate(${pt[0] + 1}, ${pt[1] - 1.5})` : 'translate(0,0)'; })
+      .on('click', (e, d) => { e.stopPropagation(); if (game.peaceModalTarget) return; handleRegionClick(d.cap); });
+    g.select('image.rk-flag').attr('href', d => d.flagSvg || '').style('display', d => d.flagSvg ? 'block' : 'none');
+    g.select('text.rk-emoji').text(d => d.flag || '🏳️').style('display', d => d.flagSvg ? 'none' : 'block');
+  }
+
   function gameTick() {
     if (game.speed === 0 || !game.started || !game.isHost) return;
     game.date.setDate(game.date.getDate() + 1);
     const elapsedGameDays = Math.floor((game.date.getTime() - game.startDate.getTime()) / 86400000);
     const isNewWeek = elapsedGameDays > 0 && elapsedGameDays % 7 === 0;
+    // v2.3: teknoloji günlük araştırmayla dolar (aylık araştırma / 70 = gün başına %; 50 ile 7 günde %5)
+    Object.values(game.nations).forEach(n => techTick(n));
+    game.regions.forEach(r => tickInvest(r));
 
     game.armies.forEach(army => {
       if (Array.isArray(army.targetPosition) && !army.inBattle) {
@@ -1510,7 +1641,7 @@
       }
     });
 
-    game.armies.forEach(a => { a.deep = isDeep(a); if (a.deep) a.morale = Math.max(5, a.morale - 3); });
+    game.armies.forEach(a => { a.deep = isDeep(a); if (a.deep) a.morale = Math.max(5, a.morale - 3 * wageMul(a.nationId)); });
     const regionIds = [...new Set(game.armies.map(a => a.regionId))];
     regionIds.forEach(rid => {
       const here = game.armies.filter(a => a.regionId === rid);
@@ -1546,7 +1677,7 @@
         winner.count = Math.max(1, Math.round(winner.count));
 
         loser.inBattle = false;
-        loser.morale = Math.max(0, loser.morale - 30);
+        loser.morale = Math.max(0, loser.morale - 30 * wageMul(loser.nationId));
         loser.count = Math.max(1, Math.round(loser.count));
 
         if (loser.morale < 20) {
@@ -1584,7 +1715,6 @@
         nat.gold = Number(nat.gold || 0) + gross - tribute - wageCost - upkeep; // borca girebilir
         if (nat.gold < 0) { nat.debtWeeks = (nat.debtWeeks || 0) + 1; if (nat.debtWeeks === 1) announce(`💸 ${nat.name} hazinesi iflas etti: borç ${Math.round(-nat.gold)}💰, ordu morali düşüyor!`); } else nat.debtWeeks = 0;
         nat.sci = (nat.sci || 0) + sciSum;
-        nat.tech = Math.min(100, Math.max(20, (nat.tech || 20) + Math.max(0.05, sciSum / 3000)));
         nat.dp = Math.min(100, (nat.dp || 0) + 4);
         if (game.moon && game.moon.owner === nat.id) { nat.gold += 400; nat.sci = (nat.sci || 0) + 60; }
         nat.mp = (nat.mp || 0) + myRegs.length * 25;
@@ -1670,10 +1800,14 @@
     document.getElementById('res-gold').textContent = Math.round(nat.gold);
     document.getElementById('res-gold').className = nat.gold < 0 ? 'text-rose-400' : 'text-amber-400';
     { const net = weeklyNet(nat); document.getElementById('res-gold-inc').textContent = `(${net >= 0 ? '+' : ''}${net}/7 gün)`; }
-    document.getElementById('res-sci').textContent = Math.round(nat.sci);
-    document.getElementById('res-sci-inc').textContent = `(+${sciInc}/7 gün)`;
+    const techLvl = Math.round(Number(nat.tech) || 20);
+    const techPct = Math.max(0, Math.min(100, Number(nat.techProgress) || 0));
+    document.getElementById('res-sci').textContent = `Sv.${techLvl} • %${techPct.toFixed(0)}`;
+    document.getElementById('tech-bar-fill').style.width = techPct + '%';
+    document.getElementById('res-sci-inc').textContent = `(+${researchMonthly(nat)}/ay)`;
     document.getElementById('res-dp').textContent = Math.round(nat.dp);
     document.getElementById('res-mp').textContent = Math.round(nat.mp);
+    const rp = document.getElementById('rank-panel'); if (rp && !rp.classList.contains('hidden')) renderRankPanel();
   }
 
   document.querySelectorAll('.mapmode-btn').forEach(btn => {
@@ -1917,10 +2051,10 @@
       date: game.date.toISOString(),
       speed: game.speed,
       nations: Object.fromEntries(Object.entries(game.nations).map(([id, n]) => [id, {
-        gold: n.gold, sci: n.sci, dp: n.dp, mp: n.mp, tax: n.tax, wage: n.wage, tech: n.tech, population: n.population,
+        gold: n.gold, sci: n.sci, dp: n.dp, mp: n.mp, tax: n.tax, wage: n.wage, tech: n.tech, techProgress: n.techProgress || 0, fortBuilds: n.fortBuilds || 0, population: n.population,
         ...(n.custom ? { custom: true, name: n.name, flag: n.flag, flagSvg: n.flagSvg, color: n.color, leader: n.leader, ideology: n.ideology } : {})
       }])),
-      regions: game.regions.filter(r => r.owner !== r.initOwner || r.coreOwner !== r.initOwner || r.ecoLvl !== 1 || r.sciLvl !== 1 || r.occupyProgress || r.occupyBy || r.fortLvl).map(r => ({ id: r.id, owner: r.owner, coreOwner: r.coreOwner, ecoLvl: r.ecoLvl, sciLvl: r.sciLvl, occupyProgress: r.occupyProgress || 0, occupyBy: r.occupyBy || null, fortLvl: r.fortLvl || 0 })),
+      regions: game.regions.filter(r => r.owner !== r.initOwner || r.coreOwner !== r.initOwner || r.ecoLvl !== 1 || r.sciLvl !== 1 || r.occupyProgress || r.occupyBy || r.fortLvl || r.invest || r.academies).map(r => ({ id: r.id, owner: r.owner, coreOwner: r.coreOwner, ecoLvl: r.ecoLvl, sciLvl: r.sciLvl, occupyProgress: r.occupyProgress || 0, occupyBy: r.occupyBy || null, fortLvl: r.fortLvl || 0, academies: r.academies || 0, invest: r.invest || null })),
       armies: game.armies.map(a => ({ ...a })),
       wars: game.wars,
       relations: game.relations,
@@ -1952,10 +2086,10 @@
       });
     }
     if (snap.regions) {
-      game.regions.forEach(r => { r.owner = r.initOwner; r.coreOwner = r.initOwner; r.ecoLvl = 1; r.sciLvl = 1; r.occupyProgress = 0; r.occupyBy = null; r.fortLvl = 0; });
+      game.regions.forEach(r => { r.owner = r.initOwner; r.coreOwner = r.initOwner; r.ecoLvl = 1; r.sciLvl = 1; r.occupyProgress = 0; r.occupyBy = null; r.fortLvl = 0; r.academies = 0; r.invest = null; });
       snap.regions.forEach(v => {
         const r = game.regions.find(x => x.id === v.id);
-        if (r) Object.assign(r, { owner: v.owner, coreOwner: v.coreOwner || r.coreOwner, ecoLvl: v.ecoLvl, sciLvl: v.sciLvl, occupyProgress: v.occupyProgress || 0, occupyBy: v.occupyBy || null, fortLvl: v.fortLvl || 0 });
+        if (r) Object.assign(r, { owner: v.owner, coreOwner: v.coreOwner || r.coreOwner, ecoLvl: v.ecoLvl, sciLvl: v.sciLvl, occupyProgress: v.occupyProgress || 0, occupyBy: v.occupyBy || null, fortLvl: v.fortLvl || 0, academies: v.academies || 0, invest: v.invest || null });
       });
     }
     if (Array.isArray(snap.armies)) {
@@ -2058,7 +2192,10 @@
       renderArmiesAndBattles();
     } else if (msg.type === 'INVEST') {
       const nat = game.nations[msg.nationId], reg = game.regions.find(r => r.id === msg.regId);
-      if (nat && reg) { nat.gold = Math.max(0, nat.gold - 1000); if (msg.kind === 'eco') reg.ecoLvl++; else reg.sciLvl++; updateTopHUD(); renderMap(); }
+      if (nat && reg) { nat.gold = Math.max(0, nat.gold - 1000); startOrQueueInvest(nat, reg); updateTopHUD(); renderMap(); }
+    } else if (msg.type === 'BUILD_ACADEMY') {
+      const nat = game.nations[msg.nationId], reg = game.regions.find(r => r.id === msg.regId);
+      if (nat && reg) { nat.gold = Math.max(0, nat.gold - 5000); reg.academies = (reg.academies || 0) + 1; updateTopHUD(); renderMap(); }
     } else if (msg.type === 'BUILD_FORT') {
       const nat = game.nations[msg.nationId], reg = game.regions.find(r => r.id === msg.regId);
       if (nat && reg) {
@@ -3394,8 +3531,8 @@
   }
   setTimeout(hideBoot, 15000);
   const quitBtn = document.createElement('button');
-  quitBtn.id = 'btn-quit'; quitBtn.textContent = '🔺'; quitBtn.title = 'Oyundan çık';
-  quitBtn.className = 'fixed top-2 left-2 z-[60] w-9 h-9 rounded-full bg-red-700 hover:bg-red-600 text-white shadow-lg hidden';
+  quitBtn.id = 'btn-quit'; quitBtn.textContent = '⏏ ÇIKIŞ'; quitBtn.title = 'Oyundan çık';
+  quitBtn.className = 'fixed bottom-2 left-2 z-[60] px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-extrabold shadow-lg hidden';
   quitBtn.onclick = () => { if (confirm('Emin misin? Oyundan çıkılacak.')) location.reload(); };
   document.body.appendChild(quitBtn);
   setInterval(() => quitBtn.classList.toggle('hidden', !game.started), 500);
@@ -3407,4 +3544,81 @@
       hideBoot();
     })
     .catch(err => { console.error(err); hideBoot(); alert('Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.'); });
+
+  // ===== v2.3: İnşaat paneli + sürüklenebilir paneller =====
+  (function setupBuildAndDrag() {
+    document.getElementById('btn-gov-modal').insertAdjacentHTML('beforebegin', '<button id="btn-build-menu" class="px-2.5 py-1 rounded bg-stone-600 hover:bg-stone-500 text-white font-semibold">🏗️ İnşaat</button><button id="btn-rank-menu" class="px-2.5 py-1 rounded bg-amber-700 hover:bg-amber-600 text-white font-semibold">🏆 Sıralama</button>');
+    document.body.insertAdjacentHTML('beforeend', `<div id="rank-panel" class="hidden fixed top-14 right-3 w-[22rem] max-w-[94vw] glass rounded-xl p-3 z-30 text-xs shadow-2xl">
+      <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700/70"><span class="font-bold text-amber-300">🏆 Güç Sıralaması</span><button id="btn-rank-close" class="text-slate-400 hover:text-white">✕</button></div>
+      <div class="text-[10px] text-slate-400 mb-1.5">Ekonomi + teknoloji + nüfus (eşit ağırlık). Zamanla değişir.</div>
+      <div class="max-h-[60vh] overflow-y-auto"><table class="w-full text-[11px]"><thead class="text-slate-400 text-[10px]"><tr><th class="text-left pb-1">#</th><th class="text-left pb-1">Ülke</th><th class="text-right pb-1">Eko</th><th class="text-right pb-1">Tek</th><th class="text-right pb-1">Nüfus</th><th class="text-right pb-1">Puan</th></tr></thead><tbody id="rank-body"></tbody></table></div>
+    </div>`);
+    document.getElementById('btn-rank-menu').onclick = () => { const p = document.getElementById('rank-panel'); p.classList.toggle('hidden'); renderRankPanel(); };
+    document.getElementById('btn-rank-close').onclick = () => document.getElementById('rank-panel').classList.add('hidden');
+    const closeInsp = document.getElementById('btn-close-insp');
+    closeInsp.insertAdjacentHTML('beforebegin', '<button id="btn-rank-insp" class="hidden text-[11px] px-2 py-0.5 mr-1 rounded bg-amber-700 hover:bg-amber-600 text-white font-semibold">🏆 Sıralama</button>');
+    document.getElementById('btn-rank-insp').onclick = () => { const p = document.getElementById('rank-panel'); p.classList.toggle('hidden'); renderRankPanel(); };
+    document.body.insertAdjacentHTML('beforeend', `<div id="build-panel" class="hidden fixed top-14 left-3 w-60 glass rounded-xl p-3 z-30 text-xs shadow-2xl">
+      <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700/70"><span class="font-bold text-amber-300">🏗️ İnşaat</span><button id="btn-build-close" class="text-slate-400 hover:text-white">✕</button></div>
+      <button data-build="fort" class="build-opt w-full mb-1.5 py-2 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-left">🏰 Kale / Sur <span class="text-slate-400" id="build-fort-cost">• 1600💰</span></button>
+      <button data-build="academy" class="build-opt w-full py-2 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-left">🎓 Bilim Akademisi <span class="text-slate-400">• 5000💰 • +100 araştırma/ay</span></button>
+      <div id="build-hint" class="text-[10px] text-slate-400 mt-2 leading-tight">Bir yapı seç, sonra kendi eyaletlerine tıkla. Para yetmezse inşa edilmez.</div>
+    </div>`);
+    const panel = document.getElementById('build-panel');
+    const hint = document.getElementById('build-hint');
+    const syncBuild = () => {
+      panel.querySelectorAll('.build-opt').forEach(b => b.classList.toggle('gov-sel', b.dataset.build === game.buildType));
+      const nat = game.nations[profile.nationId];
+      if (nat) document.getElementById('build-fort-cost').textContent = `• ${fortCost(nat)}💰 (sonraki)`;
+    };
+    panel.addEventListener('click', e => {
+      const b = e.target.closest('.build-opt'); if (!b) return;
+      game.buildType = game.buildType === b.dataset.build ? null : b.dataset.build;
+      syncBuild();
+      hint.textContent = game.buildType ? 'İnşaat modu açık: kendi eyaletine tıkla. Aynı yapıya tekrar basarak kapat.' : 'Bir yapı seç, sonra kendi eyaletlerine tıkla. Para yetmezse inşa edilmez.';
+    });
+    document.getElementById('btn-build-menu').onclick = () => { panel.classList.toggle('hidden'); syncBuild(); };
+    document.getElementById('btn-build-close').onclick = () => { panel.classList.add('hidden'); game.buildType = null; syncBuild(); };
+    // Eski kale butonu (sağ panel) artık İnşaat menüsünde; sağ paneldeki kutuyu gizle
+    document.getElementById('btn-build-fort').parentElement.classList.add('hidden');
+
+    function makeDraggable(el, handle) {
+      if (!el || !handle) return;
+      const key = 'msz-pos-' + el.id;
+      try {
+        const p = JSON.parse(localStorage.getItem(key) || 'null');
+        if (p) { el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto'; }
+      } catch (_) {}
+      handle.style.cursor = 'move';
+      handle.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || e.target.closest('button,input,select,textarea,a')) return;
+        const r = el.getBoundingClientRect();
+        const dx = e.clientX - r.left, dy = e.clientY - r.top;
+        el.style.right = 'auto'; el.style.bottom = 'auto';
+        const move = ev => {
+          const x = Math.max(0, Math.min(window.innerWidth - 60, ev.clientX - dx));
+          const y = Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - dy));
+          el.style.left = x + 'px'; el.style.top = y + 'px';
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+          try { localStorage.setItem(key, JSON.stringify({ x: parseInt(el.style.left, 10) || 0, y: parseInt(el.style.top, 10) || 0 })); } catch (_) {}
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        e.preventDefault();
+      });
+    }
+    setInterval(() => {
+      const reg = game.regions.find(r => r.id === game.selectedRegionId);
+      const b = document.getElementById('btn-invest-eco');
+      if (reg && reg.invest && b && !document.getElementById('side-inspector').classList.contains('hidden')) {
+        if (reg.owner === profile.nationId) b.innerHTML = investBtnHtml(reg);
+      }
+    }, 300);
+    [['lobby-players-panel'], ['side-inspector'], ['chat-widget'], ['build-panel'], ['rank-panel']].forEach(([id]) => {
+      const el = document.getElementById(id);
+      if (el) makeDraggable(el, el.firstElementChild);
+    });
+  })();
 })();
