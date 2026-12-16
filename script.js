@@ -16,7 +16,7 @@
   };
 
   const NATIONS_1939 = {
-    GER: { name: 'Nazi Almanyası', flag: '🇩🇪', flagSvg:'https://upload.wikimedia.org/wikipedia/commons/8/8b/Flag_of_Germany_%281935%E2%80%931945%2C_3-2%29.svg', color: '#4b5563', isos: ['276','040','203'] },
+    GER: { name: 'Nazi Almanyası', flag: '🇩🇪', flagSvg:'', color: '#4b5563', isos: ['276','040','203'] },
     SOV: { name: 'Sovyetler Birliği', flag: '🚩', flagSvg:'https://upload.wikimedia.org/wikipedia/commons/8/86/Flag_of_the_Soviet_Union_%281936_%E2%80%93_1955%29.svg', color: '#991b1b', isos: ['643','804','112','398','860','795','762','417','268','051','031'] },
     ITA: { name: 'İtalya Krallığı', flag: '🇮🇹', color: '#15803d', isos: ['380','008','434','232','706'] },
     ENG: { name: 'Britanya İmparatorluğu', flag: '🇬🇧', color: '#b91c1c', isos: ['826','356','586','050','036','554','124','710','818','729','566','288','404','834','800','894','716','072','516','368','400','458','104','144'] },
@@ -1098,7 +1098,7 @@
   document.getElementById('btn-diplo-ally').onclick = () => {
     const target = getTargetForeignNation();
     const me = game.nations[profile.nationId];
-    if (!target || !me || getRelation(me.id, target) < 30) return alert('İttifak için en az +30 ilişki gerekir!');
+    if (!target || !me || getRelation(me.id, target) < 30) return toast('İttifak için en az +30 ilişki gerekir!');
     if (areAllies(me.id, target)) return showDiplomaticToast('Zaten müttefiksiniz.');
     propose('ally', target); return;
     game.allies[relKey(me.id, target)] = true;
@@ -1109,7 +1109,7 @@
   document.getElementById('btn-diplo-access').onclick = () => {
     const target = getTargetForeignNation();
     const me = game.nations[profile.nationId];
-    if (!target || !me || getRelation(me.id, target) < 10) return alert('Askeri erişim için en az +10 ilişki gerekir!');
+    if (!target || !me || getRelation(me.id, target) < 10) return toast('Askeri erişim için en az +10 ilişki gerekir!');
     if (hasAccess(me.id, target)) return showDiplomaticToast('Zaten askeri erişimin var.');
     propose('access', target); return;
     game.access[`${me.id}->${target}`] = true;
@@ -1198,7 +1198,7 @@
     if (!target || !me) return;
     if (truceActive(me.id, target)) return showDiplomaticToast('⏳ Barıştan sonra 30 gün saldıramazsın.');
     if (getRelation(me.id, target) > -30) {
-      return alert('Savaş ilan etmek için ilişkinin -30 veya altında olması gerekiyor! Önce hakaret et.');
+      return toast('Savaş ilan etmek için ilişkinin -30 veya altında olması gerekiyor! Önce hakaret et.');
     }
     if (!areAtWar(me.id, target)) {
       delete game.allies[relKey(me.id, target)]; delete game.access[`${me.id}->${target}`]; delete game.access[`${target}->${me.id}`];
@@ -1861,7 +1861,7 @@
   }
 
   document.getElementById('btn-toggle-ready').onclick = () => {
-    if (!profile.nationId) return alert('Hazır vermeden önce haritadan bir ülke seçmelisin!');
+    if (!profile.nationId) return toast('Hazır vermeden önce haritadan bir ülke seçmelisin!');
     profile.ready = !profile.ready;
     const btn = document.getElementById('btn-toggle-ready');
     btn.textContent = profile.ready ? '✕ Hazırı İptal Et' : '✓ Hazır Ver';
@@ -1919,6 +1919,7 @@
 
     document.getElementById('lobby-modal').classList.add('hidden');
     document.getElementById('top-hud').classList.remove('hidden');
+    document.getElementById('cmd-dock').classList.remove('hidden');
     document.getElementById('lobby-players-panel').classList.remove('hidden');
     document.getElementById('chat-widget').classList.remove('hidden');
 
@@ -2362,13 +2363,13 @@
   }
 
   document.getElementById('btn-create-room').onclick = async () => {
-    if (typeof mqtt === 'undefined') return alert('MQTT kütüphanesi yüklenemedi. Sayfayı yenile / internetini kontrol et.');
+    if (typeof mqtt === 'undefined') return toast('MQTT kütüphanesi yüklenemedi. Sayfayı yenile / internetini kontrol et.');
     const btn = document.getElementById('btn-create-room');
     const label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Sunucu aranıyor…';
     const idx = await findBroker();
     btn.disabled = false; btn.textContent = label;
-    if (idx < 0) return alert('Hiçbir MQTT sunucusuna bağlanılamadı (EMQX, HiveMQ, Mosquitto). İnterneti, VPN\'i veya güvenlik duvarını kontrol et.');
+    if (idx < 0) return toast('Hiçbir MQTT sunucusuna bağlanılamadı (EMQX, HiveMQ, Mosquitto). İnterneti, VPN\'i veya güvenlik duvarını kontrol et.');
     game.brokerIdx = idx;
     const code = BROKER_LETTERS[idx] + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X');
     game.isPublic = document.getElementById('room-public').value === 'public';
@@ -2378,9 +2379,9 @@
   };
 
   document.getElementById('btn-join-room').onclick = () => {
-    if (typeof mqtt === 'undefined') return alert('MQTT kütüphanesi yüklenemedi. Sayfayı yenile / internetini kontrol et.');
+    if (typeof mqtt === 'undefined') return toast('MQTT kütüphanesi yüklenemedi. Sayfayı yenile / internetini kontrol et.');
     const code = document.getElementById('join-room-input').value.trim().toUpperCase();
-    if (!code) return alert('Lütfen oda kodunu girin!');
+    if (!code) return toast('Lütfen oda kodunu girin!');
     const idx = code.length >= 5 ? BROKER_LETTERS.indexOf(code[0]) : 0;
     game.brokerIdx = idx >= 0 ? idx : 0;
     connectMQTT(code, false);
@@ -2809,7 +2810,7 @@
       case 'DISASTER': { const r = game.regions.find(x => x.id === m.regId); if (r) { r.ecoLvl = m.ecoTo; r.sciLvl = m.sciTo; } showDisaster(m); updateTopHUD(); renderMap(); return true; }
       case 'MOON_SEND': moonLand(m.nationId, m.armyIds || []); return true;
       case 'ANNEX_VASSAL': applyAnnexVassal(m.overlord, m.vassal); return true;
-      case 'KICK': if (m.id === profile.id) { alert('Oda sahibi seni odadan çıkardı.'); location.reload(); return true; } delete game.players[m.id]; renderPlayersList(); return true;
+      case 'KICK': if (m.id === profile.id) { toast('Oda sahibi seni odadan çıkardı.'); location.reload(); return true; } delete game.players[m.id]; renderPlayersList(); return true;
       case 'INDEPENDENCE': doIndependence(m.nationId); return true;
       case 'BANK_DEP': applyBankDeposit(m.nationId, m.dep); renderBank(); return true;
       case 'BUILD_NUKEPLANT': { const n = game.nations[m.nationId], r = game.regions.find(x => x.id === m.regId); if (n) n.gold -= 100000; if (r) r.nukePlant = true; renderMap(); updateTopHUD(); return true; }
@@ -3089,12 +3090,7 @@
   const music = new Audio('music.mp3'); music.loop = true; let musicErr = false;
   music.addEventListener('error', () => { musicErr = true; syncSettingsUI(); });
   const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (_) {} };
-  function applyMusicOld() {
-    music.volume = settings.vol / 100;
-    if (settings.musicOn && settings.vol > 0 && !musicErr) { const pr = music.play(); if (pr && pr.catch) pr.catch(() => {}); }
-    else music.pause();
-  }
-  function syncSettingsUI() {
+function syncSettingsUI() {
     const t = $id('music-toggle'); t.textContent = settings.musicOn ? 'Açık' : 'Kapalı';
     t.className = 'px-3 py-1 rounded-lg font-bold text-white ' + (settings.musicOn ? 'bg-emerald-600' : 'bg-slate-600');
     $id('music-vol').value = settings.vol; $id('vol-val').textContent = settings.vol + '%';
@@ -3415,7 +3411,7 @@
     }));
   }
   function showShell() {
-    ['top-hud', 'lobby-players-panel'].forEach(i => $id(i).classList.remove('hidden'));
+    ['top-hud', 'cmd-dock', 'lobby-players-panel'].forEach(i => $id(i).classList.remove('hidden'));
     $id('hud-avatar').src = profile.avatar;
     $id('hud-player-name').textContent = profile.name;
     $id('hud-player-name').style.color = profile.color;
@@ -3985,7 +3981,7 @@
       if (game.pendingScenario) initWorld(game.pendingScenario);
       hideBoot();
     })
-    .catch(err => { console.error(err); hideBoot(); alert('Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.'); });
+    .catch(err => { console.error(err); hideBoot(); toast('Harita yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.'); });
 
   // ===== v2.3: İnşaat paneli + sürüklenebilir paneller =====
   (function setupBuildAndDrag() {
