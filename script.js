@@ -298,10 +298,10 @@
 
     countries.forEach((f, ci) => {
       const iso = f.id != null ? String(f.id).padStart(3, '0') : 'X' + ci;
-      if (iso === '010' || iso === '376') return; // İsrail haritadan çıkarıldı
+      if (iso === '010') return;
       const nid = isoToNation[iso] || ('UNK_' + iso);
-      if (!game.nations[nid]) game.nations[nid] = { id:nid, name:((f.properties && f.properties.name) || ('Ülke ' + iso)), flag:'🏳️', flagSvg:'', color:'#'+(((parseInt(iso,10)||7)*2654435761)>>>0 & 0xffffff).toString(16).padStart(6,'0'), population:1, tech:20, gold:100, sci:0, dp:50, mp:50, tax:'med', wage:'med' };
-      const cname = (f.properties && f.properties.name) || game.nations[nid].name;
+      if (!game.nations[nid]) game.nations[nid] = { id:nid, name:(iso === '376' ? 'Filistin' : ((f.properties && f.properties.name) || ('Ülke ' + iso))), flag:(iso === '376' ? '🇵🇸' : '🏳️'), flagSvg:'', color:'#'+(((parseInt(iso,10)||7)*2654435761)>>>0 & 0xffffff).toString(16).padStart(6,'0'), population:1, tech:20, gold:100, sci:0, dp:50, mp:50, tax:'med', wage:'med' };
+      const cname = iso === '376' ? 'Filistin' : ((f.properties && f.properties.name) || game.nations[nid].name);
       splitCountry(f, cname, ci).forEach((p, k) => {
         game.regions.push({
           id: `P_${iso}_${ci}_${k}`, name: p.name, owner: nid, coreOwner: nid, initOwner: nid, iso, isCenter: k === 0,
@@ -3295,7 +3295,7 @@
     POL: { name: 'Polonya', flag: '🇵🇱', color: '#db2777', pop: 37, isos: ['616'] },
     TUR: { name: 'Türkiye', flag: '🇹🇷', color: '#f87171', pop: 86, isos: ['792'] },
     IRN: { name: 'İran', flag: '🇮🇷', color: '#10b981', pop: 90, isos: ['364'] },
-    PAL: { name: 'Filistin', flag: '🇵🇸', color: '#16a34a', pop: 5.5, isos: ['275'] },
+    PAL: { name: 'Filistin', flag: '🇵🇸', color: '#16a34a', pop: 5.5, isos: ['275','376'] },
     SAU: { name: 'Suudi Arabistan', flag: '🇸🇦', color: '#047857', pop: 36, isos: ['682'] },
     EGY: { name: 'Mısır', flag: '🇪🇬', color: '#ca8a04', pop: 115, isos: ['818'] },
     IND: { name: 'Hindistan', flag: '🇮🇳', color: '#f97316', pop: 1450, isos: ['356'] },
