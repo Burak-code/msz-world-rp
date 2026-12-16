@@ -156,3 +156,79 @@
 /* v2.3: vergi/maaş seçimi (Tailwind çakışmasını önler) */
 .gov-sel { border-color: #fbbf24 !important; background-color: rgba(245, 158, 11, 0.22) !important; }
 .tax-btn, .wage-btn { cursor: pointer; }
+
+/* ===== v2.5: göz yormayan koyu strateji teması ===== */
+:root {
+  --bg-0: #0b1120; --bg-1: #0f172a; --panel: rgba(15,23,42,.78); --panel-solid: #111a2e;
+  --line: rgba(148,163,184,.14); --line-strong: rgba(148,163,184,.28);
+  --text: #dbe4f0; --muted: #8b9bb4; --accent: #d4a24c; --accent-2: #5eead4;
+  --radius: 12px; --shadow: 0 10px 30px rgba(2,6,23,.45);
+}
+html, body { background: radial-gradient(1200px 700px at 20% -10%, #15213a 0%, var(--bg-0) 60%) fixed; color: var(--text);
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+.glass { background: var(--panel) !important; backdrop-filter: blur(10px) saturate(115%); -webkit-backdrop-filter: blur(10px) saturate(115%);
+  border: 1px solid var(--line) !important; border-radius: var(--radius) !important; box-shadow: var(--shadow) !important; }
+.glass:hover { border-color: rgba(212,162,76,.25) !important; }
+button { transition: background-color .18s ease, border-color .18s ease, transform .08s ease, color .18s ease; }
+button:active { transform: translateY(1px) scale(.99); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+input, select, textarea { background-color: rgba(15,23,42,.85) !important; border-color: var(--line-strong) !important; color: var(--text) !important; border-radius: 8px !important; }
+input::placeholder { color: var(--muted); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(148,163,184,.25); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,.4); }
+::-webkit-scrollbar-track { background: transparent; }
+.headline { font-family: Georgia, 'Times New Roman', serif; box-shadow: var(--shadow); }
+
+/* ===== v2.6: strateji arayüzü — üst komuta barı, alt dock, kaynak çubukları ===== */
+#top-hud {
+  height: 56px; background: linear-gradient(180deg, rgba(15,23,42,.96), rgba(11,17,32,.88)) !important;
+  border: none !important; border-bottom: 1px solid rgba(212,162,76,.35) !important; border-radius: 0 !important;
+  box-shadow: 0 6px 24px rgba(2,6,23,.5) !important; padding: 0 14px !important;
+}
+#top-hud > div:last-child { gap: 8px; }
+#hud-resources {
+  background: rgba(2,6,23,.55) !important; border: 1px solid var(--line) !important; border-radius: 10px !important;
+  padding: 4px 12px !important; gap: 14px !important; font-variant-numeric: tabular-nums;
+}
+#hud-resources > span { font-size: 12px; color: var(--muted); }
+#hud-resources b { color: var(--text) !important; font-size: 13px; }
+#res-gold { color: var(--accent) !important; }
+#res-sci { color: #7dd3fc !important; }
+#tech-bar-fill { background: linear-gradient(90deg,#0ea5e9,#5eead4) !important; }
+#hud-date { background: rgba(2,6,23,.55) !important; border-color: var(--line) !important; color: var(--accent) !important; border-radius: 10px !important; letter-spacing: .04em; }
+#hud-room-code { color: var(--accent-2) !important; }
+#top-hud .speed-btn { font-size: 11px; min-width: 30px; }
+#top-hud .speed-btn:not(.bg-rose-600) { color: var(--muted); }
+#btn-open-profile { background: rgba(15,23,42,.7) !important; border-radius: 10px !important; }
+#hud-nation-badge { background: rgba(212,162,76,.12) !important; color: var(--accent) !important; border: 1px solid rgba(212,162,76,.25); }
+
+#cmd-dock {
+  background: linear-gradient(180deg, rgba(15,23,42,.9), rgba(11,17,32,.95)) !important;
+  border: 1px solid rgba(212,162,76,.3) !important; border-radius: 16px !important;
+  box-shadow: 0 12px 34px rgba(2,6,23,.6), inset 0 1px 0 rgba(255,255,255,.04) !important;
+  padding: 6px 8px !important; gap: 6px !important;
+}
+#cmd-dock .dock-seg { background: rgba(2,6,23,.55); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+#cmd-dock button { border-radius: 9px !important; font-size: 12px !important; padding: 6px 12px !important; white-space: nowrap; }
+#cmd-dock button:not(.mapmode-btn):not(#btn-gov-modal):not(#btn-open-ai-hud) { background: transparent !important; color: var(--muted); }
+#cmd-dock .mapmode-btn { background: transparent !important; color: var(--muted) !important; }
+#cmd-dock .mapmode-btn.bg-amber-500 { background: linear-gradient(180deg,#e0b15a,#b98530) !important; color: #0b1120 !important; font-weight: 800; box-shadow: 0 2px 10px rgba(212,162,76,.35); }
+#cmd-dock .mapmode-btn:hover { color: var(--text) !important; background: rgba(148,163,184,.08) !important; }
+#btn-gov-modal { background: rgba(99,102,241,.22) !important; color: #c7d2fe !important; border: 1px solid rgba(129,140,248,.35) !important; }
+#btn-open-ai-hud { background: rgba(139,92,246,.22) !important; border: 1px solid rgba(167,139,250,.35) !important; }
+
+#side-inspector { border-radius: 14px !important; border-top: 2px solid var(--accent) !important; }
+#side-inspector h2 { letter-spacing: .02em; }
+#insp-region-name { color: var(--accent) !important; }
+#side-inspector .bg-slate-900\/80, #side-inspector .bg-slate-900\/90 { background: rgba(2,6,23,.55) !important; }
+
+#lobby-players-panel { border-radius: 14px !important; border-left: 2px solid var(--accent-2) !important; }
+
+#mobile-army-bar { border-radius: 14px !important; }
+#chat-widget { border-radius: 14px !important; }
+#peace-modal { border-radius: 16px !important; }
+#diplo-alert-container > * { border-radius: 12px; }
+
+/* v2.6.1: marka yazısı, altın %30 opaklık, üst bar ortasında */
+.hud-brand { color: rgba(212,162,76,.3); font-weight: 800; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
