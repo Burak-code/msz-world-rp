@@ -3700,7 +3700,7 @@ function syncSettingsUI() {
   const civFlag = c => c.flagSvg ? `<img src="${esc17(c.flagSvg)}" alt="" class="w-7 h-5 object-contain inline-block align-middle">` : esc17(c.flag || '🏳️');
 
   // ölçeğe göre rozet boyutu: ekranda ~5–18px (yakında küçük, uzakta büyük ama devasa değil)
-  function armyScale() { const k = game._zk || 1; return Math.min(18, Math.max(5, 8 * Math.pow(k, -0.3))) / (3.4 * k); }
+  function armyScale() { const k = game._zk || 1; return 4 * Math.min(18, Math.max(5, 8 * Math.pow(k, -0.3))) / (3.4 * k); }
   function battleScale() { const k = game._zk || 1; return Math.min(30, Math.max(9, 16 * Math.pow(k, -0.3))) / (9.2 * k); }
 
   // yumuşak eyalet sınırları
