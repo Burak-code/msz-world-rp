@@ -235,7 +235,8 @@
     function splitCountry(f, cname, ci) {
       let area = 0, cen = [0, 0];
       try { area = d3.geoArea(f); cen = d3.geoCentroid(f); } catch (_) {}
-      const n = area > 0.0004 ? Math.max(4, Math.min(28, Math.round(Math.sqrt(area / 0.0009) * 2))) : 1;
+      // v2.7: ~2x eyalet (üst sınır 28, daha sık örnekleme)
+      const n = area > 0.0004 ? Math.max(2, Math.min(28, Math.round(Math.sqrt(area / 0.00045)))) : 1;
       const whole = [{ name: cname, feature: f, centroid: cen }];
       if (n === 1 || !f.geometry) return whole;
       let bb; try { bb = d3.geoBounds(f); } catch (_) { return whole; }
@@ -246,7 +247,7 @@
       const kx = Math.max(0.3, Math.cos(cen[1] * Math.PI / 180));
       const rnd = seeded(ci * 7919 + 13);
       const pts = [];
-    for (let t = 0; t < 6000 && pts.length < 560; t++) {
+      for (let t = 0; t < 6000 && pts.length < 520; t++) {
         const u = x0 + rnd() * (x1 - x0), la = y0 + rnd() * (y1 - y0);
         let ok = false; try { ok = d3.geoContains(f, [W(u), la]); } catch (_) {}
         if (ok) pts.push([u, la]);
@@ -349,10 +350,11 @@
   const battlesLayer = mapLayer.append('g').attr('id', 'battles-layer');
   const armiesLayer = mapLayer.append('g').attr('id', 'armies-layer');
 
-  const projection = d3.geoNaturalEarth1().scale(440).translate([window.innerWidth / 2, window.innerHeight / 2]);
+  // v2.7: harita ölçeği büyütüldü (220 → 320)
+  const projection = d3.geoNaturalEarth1().scale(320).translate([window.innerWidth / 2, window.innerHeight / 2]);
   const pathGen = d3.geoPath().projection(projection);
 
-  const zoom = d3.zoom().scaleExtent([0.15, 36]).on('zoom', (e) => { game._zk = e.transform.k; if (!game._zRaf) game._zRaf = requestAnimationFrame(() => { game._zRaf = 0; renderArmiesAndBattles(); });
+  const zoom = d3.zoom().scaleExtent([0.1, 42]).on('zoom', (e) => { game._zk = e.transform.k; if (!game._zRaf) game._zRaf = requestAnimationFrame(() => { game._zRaf = 0; renderArmiesAndBattles(); });
     mapLayer.attr('transform', e.transform);
   });
   svg.call(zoom);
@@ -3003,6 +3005,15 @@
     <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-4"><b class="text-base text-white">⚙️ Oyun Ayarları</b><button id="settings-close" class="text-slate-400 hover:text-white text-base">✕</button></div>
     <div class="space-y-4">
       <div>
+        <div class="font-bold text-slate-200 mb-2">🖥️ Grafik Kalitesi</div>
+        <div class="grid grid-cols-3 gap-1.5 mb-1">
+          <button data-gfx="low" class="gfx-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 font-bold text-white">Düşük</button>
+          <button data-gfx="normal" class="gfx-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 font-bold text-white">Normal</button>
+          <button data-gfx="high" class="gfx-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 font-bold text-white">Yüksek</button>
+        </div>
+        <div id="gfx-note" class="text-[10px] text-slate-500">Düşük: patates PC. Normal: dengeli. Yüksek: animasyon + blur + efektler.</div>
+      </div>
+      <div class="border-t border-slate-700 pt-3">
         <div class="flex justify-between items-center mb-2"><span class="font-bold text-slate-200">🎵 Müzik</span><button id="music-toggle" class="px-3 py-1 rounded-lg font-bold text-white bg-emerald-600">Açık</button></div>
         <div class="flex items-center gap-2"><span id="vol-icon">🔊</span><input id="music-vol" type="range" min="0" max="100" step="1" class="flex-1" style="accent-color:#f59e0b"><b id="vol-val" class="w-10 text-right text-amber-300">40%</b></div>
         <div id="music-note" class="text-[10px] text-slate-500 mt-1">Oyun dosyasıyla aynı klasördeki music.mp3 çalınır.</div>
@@ -3017,7 +3028,7 @@
     <button id="moon-send" class="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold disabled:opacity-40">🚀 Seçili Orduları Ay'a Gönder</button>
   </div>`);
   $id('btn-open-ai-hud').insertAdjacentHTML('afterend', `<button id="btn-settings" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-semibold" title="Ayarlar">⚙️</button>`);
-  $id('btn-open-ai').insertAdjacentHTML('afterend', `<button id="btn-settings-lobby" class="w-full mt-2 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition">⚙️ Ayarlar (müzik)</button>`);
+  $id('btn-open-ai').insertAdjacentHTML('afterend', `<button id="btn-settings-lobby" class="w-full mt-2 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition">⚙️ Ayarlar</button>`);
 
   // ---- Ayarlar & müzik ----
     let linkBoxOpen = false;
@@ -3084,43 +3095,44 @@
     if (settings.musicUrl && !$id('music-link-input').value) $id('music-link-input').value = settings.musicUrl;
   }
   const SKEY = 'msz_settings';
-  const settings = { musicOn: true, vol: 40 };
+  const settings = { musicOn: true, vol: 40, gfx: 'normal' };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (_) {}
   settings.vol = Math.max(0, Math.min(100, Number(settings.vol) || 0)); settings.musicOn = !!settings.musicOn;
+  if (!['low', 'normal', 'high'].includes(settings.gfx)) settings.gfx = 'normal';
   const music = new Audio('music.mp3'); music.loop = true; let musicErr = false;
   music.addEventListener('error', () => { musicErr = true; syncSettingsUI(); });
   const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (_) {} };
-function syncSettingsUI() {
+  function applyGfx() {
+    const g = settings.gfx || 'normal';
+    document.documentElement.classList.remove('gfx-low', 'gfx-normal', 'gfx-high');
+    document.documentElement.classList.add('gfx-' + g);
+    document.body.classList.remove('gfx-low', 'gfx-normal', 'gfx-high');
+    document.body.classList.add('gfx-' + g);
+  }
+  function syncSettingsUI() {
     const t = $id('music-toggle'); t.textContent = settings.musicOn ? 'Açık' : 'Kapalı';
     t.className = 'px-3 py-1 rounded-lg font-bold text-white ' + (settings.musicOn ? 'bg-emerald-600' : 'bg-slate-600');
     $id('music-vol').value = settings.vol; $id('vol-val').textContent = settings.vol + '%';
     $id('vol-icon').textContent = (!settings.musicOn || settings.vol === 0) ? '🔇' : settings.vol < 40 ? '🔉' : '🔊';
     $id('music-note').textContent = musicErr ? '⚠️ music.mp3 bulunamadı: dosyayı oyunla aynı klasöre koy.' : (MUSIC.type === 'link' ? 'Kaynak: YouTube linki.' : 'Kaynak: music.mp3 (aynı klasör).'); syncMusicSrcUI();
+    document.querySelectorAll('.gfx-btn').forEach(b => {
+      const on = b.dataset.gfx === settings.gfx;
+      b.className = 'gfx-btn py-2 rounded-lg border font-bold text-white ' + (on ? 'border-amber-400 bg-amber-500/25 text-amber-200' : 'border-slate-700 bg-slate-800 hover:bg-slate-700');
+    });
+    const note = $id('gfx-note');
+    if (note) note.textContent = settings.gfx === 'low' ? 'Düşük: animasyon/blur kapalı, patates PC.' : (settings.gfx === 'high' ? 'Yüksek: animasyon + blur + gölgeler açık.' : 'Normal: dengeli performans.');
   }
   $id('music-toggle').onclick = () => { settings.musicOn = !settings.musicOn; saveSettings(); syncSettingsUI(); applyMusic(); };
   $id('music-vol').oninput = e => { settings.vol = Number(e.target.value); saveSettings(); syncSettingsUI(); applyMusic(); };
+  document.querySelectorAll('.gfx-btn').forEach(b => {
+    b.onclick = () => { settings.gfx = b.dataset.gfx; saveSettings(); applyGfx(); syncSettingsUI(); toast('🖥️ Grafik: ' + (settings.gfx === 'low' ? 'Düşük' : settings.gfx === 'high' ? 'Yüksek' : 'Normal')); };
+  });
   const openSettings = () => { syncSettingsUI(); $id('settings-modal').classList.remove('hidden'); };
   $id('btn-settings').onclick = openSettings; $id('btn-settings-lobby').onclick = openSettings;
   $id('settings-close').onclick = () => $id('settings-modal').classList.add('hidden');
   $id('profile-reset').onclick = () => { try { localStorage.removeItem('msz_profile'); } catch (_) {} toast('🗑️ Kayıtlı profil silindi (bir sonraki girişte varsayılana döner).'); };
   ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (music.paused && settings.musicOn && settings.vol > 0 && !musicErr) applyMusic(); }, true));
-  initMusicFromSettings(); syncSettingsUI(); applyMusic();
-  // ---- v2.7: grafik kalitesi ----
-  if (!['low', 'mid', 'high'].includes(settings.quality)) settings.quality = 'mid';
-  function applyQuality() {
-    document.body.classList.remove('q-low', 'q-mid', 'q-high');
-    document.body.classList.add('q-' + settings.quality);
-    document.querySelectorAll('.quality-btn').forEach(b => {
-      const on = b.dataset.q === settings.quality;
-      b.classList.toggle('bg-amber-500', on);
-      b.classList.toggle('text-slate-950', on);
-      b.classList.toggle('bg-slate-700', !on);
-    });
-  }
-  document.querySelectorAll('.quality-btn').forEach(b => {
-    b.onclick = () => { settings.quality = b.dataset.q; saveSettings(); applyQuality(); };
-  });
-  applyQuality();
+  initMusicFromSettings(); applyGfx(); syncSettingsUI(); applyMusic();
 
   // ---- Klavye: Space = durdur/devam, M = hız döngüsü ----
   (() => {
