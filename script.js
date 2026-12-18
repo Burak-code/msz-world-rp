@@ -235,7 +235,7 @@
     function splitCountry(f, cname, ci) {
       let area = 0, cen = [0, 0];
       try { area = d3.geoArea(f); cen = d3.geoCentroid(f); } catch (_) {}
-      const n = area > 0.0004 ? Math.max(2, Math.min(14, Math.round(Math.sqrt(area / 0.0009)))) : 1;
+      const n = area > 0.0004 ? Math.max(4, Math.min(28, Math.round(Math.sqrt(area / 0.0009) * 2))) : 1;
       const whole = [{ name: cname, feature: f, centroid: cen }];
       if (n === 1 || !f.geometry) return whole;
       let bb; try { bb = d3.geoBounds(f); } catch (_) { return whole; }
@@ -246,7 +246,7 @@
       const kx = Math.max(0.3, Math.cos(cen[1] * Math.PI / 180));
       const rnd = seeded(ci * 7919 + 13);
       const pts = [];
-      for (let t = 0; t < 3500 && pts.length < 280; t++) {
+    for (let t = 0; t < 6000 && pts.length < 560; t++) {
         const u = x0 + rnd() * (x1 - x0), la = y0 + rnd() * (y1 - y0);
         let ok = false; try { ok = d3.geoContains(f, [W(u), la]); } catch (_) {}
         if (ok) pts.push([u, la]);
@@ -349,7 +349,7 @@
   const battlesLayer = mapLayer.append('g').attr('id', 'battles-layer');
   const armiesLayer = mapLayer.append('g').attr('id', 'armies-layer');
 
-  const projection = d3.geoNaturalEarth1().scale(220).translate([window.innerWidth / 2, window.innerHeight / 2]);
+  const projection = d3.geoNaturalEarth1().scale(440).translate([window.innerWidth / 2, window.innerHeight / 2]);
   const pathGen = d3.geoPath().projection(projection);
 
   const zoom = d3.zoom().scaleExtent([0.15, 36]).on('zoom', (e) => { game._zk = e.transform.k; if (!game._zRaf) game._zRaf = requestAnimationFrame(() => { game._zRaf = 0; renderArmiesAndBattles(); });
@@ -3105,6 +3105,22 @@ function syncSettingsUI() {
   $id('profile-reset').onclick = () => { try { localStorage.removeItem('msz_profile'); } catch (_) {} toast('🗑️ Kayıtlı profil silindi (bir sonraki girişte varsayılana döner).'); };
   ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (music.paused && settings.musicOn && settings.vol > 0 && !musicErr) applyMusic(); }, true));
   initMusicFromSettings(); syncSettingsUI(); applyMusic();
+  // ---- v2.7: grafik kalitesi ----
+  if (!['low', 'mid', 'high'].includes(settings.quality)) settings.quality = 'mid';
+  function applyQuality() {
+    document.body.classList.remove('q-low', 'q-mid', 'q-high');
+    document.body.classList.add('q-' + settings.quality);
+    document.querySelectorAll('.quality-btn').forEach(b => {
+      const on = b.dataset.q === settings.quality;
+      b.classList.toggle('bg-amber-500', on);
+      b.classList.toggle('text-slate-950', on);
+      b.classList.toggle('bg-slate-700', !on);
+    });
+  }
+  document.querySelectorAll('.quality-btn').forEach(b => {
+    b.onclick = () => { settings.quality = b.dataset.q; saveSettings(); applyQuality(); };
+  });
+  applyQuality();
 
   // ---- Klavye: Space = durdur/devam, M = hız döngüsü ----
   (() => {
