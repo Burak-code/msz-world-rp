@@ -1973,15 +1973,21 @@
       dot.title = 'Bağlı: ' + BROKERS[game.brokerIdx || 0].name;
       mqttClient.subscribe(`${baseTopic}/#`, { qos: 0 }, err => { if (err) showDiplomaticToast('⚠️ Odaya abone olunamadı: ' + err.message); });
       if (game.isHost && !game.started) mqttClient.publish(`${baseTopic}/snapshot`, '', { retain: true, qos: 1 });
-      if (game.isHost && SCENARIOS[game.scenario] && SCENARIOS[game.scenario].custom) mqttClient.publish(`${baseTopic}/scenario`, JSON.stringify(SCENARIOS[game.scenario]), { retain: true, qos: 1 });
+      publishScenarioDef();
       broadcastPresence();
       if (!game.isHost) {
+        broadcastAction({ type: 'REQUEST_SCENARIO' });
         broadcastAction({ type: 'REQUEST_SNAPSHOT' });
       } else if (game.started) {
         publishWorldSnapshot();
       }
       if (!game.presenceTimer) game.presenceTimer = setInterval(broadcastPresence, 3000);
-      if (game.isHost && game.isPublic) { publishListing(); if (!game.lobbyTimer) game.lobbyTimer = setInterval(publishListing, 4000); }
+      // Açık odalar: multi listesinde her 10 sn güncellensin
+      if (game.isHost && game.isPublic) {
+        publishListing();
+        if (game.lobbyTimer) clearInterval(game.lobbyTimer);
+        game.lobbyTimer = setInterval(publishListing, 10000);
+      }
     };
 
     mqttClient.on('connect', onConnected);
@@ -2003,10 +2009,18 @@
         if (topic.endsWith('/presence')) {
           if (game.isHost && game.kickedIds && game.kickedIds[msg.id]) return;
           const isNew = !game.players[msg.id];
-          if (msg.isHost && msg.scenario) requestWorld(msg.scenario); if (msg.isHost) { game.hostSeen = Date.now(); if (!game.isHost && typeof msg.aggr === 'number' && msg.aggr !== game.aggr) { game.aggr = msg.aggr; syncAggrUI(); } }
+          if (msg.isHost) {
+            game.hostSeen = Date.now();
+            if (!game.isHost && typeof msg.aggr === 'number' && msg.aggr !== game.aggr) { game.aggr = msg.aggr; syncAggrUI(); }
+            if (msg.scenario) {
+              game.pendingScenario = msg.scenario;
+              if (SCENARIOS[msg.scenario]) requestWorld(msg.scenario);
+              else if (!game.isHost) broadcastAction({ type: 'REQUEST_SCENARIO' });
+            }
+          }
           game.players[msg.id] = { ...msg, seen: Date.now() };
           renderPlayersList();
-          if (isNew && game.isHost && game.started) { if (game.speed > 0) { setGameSpeed(0); showDiplomaticToast('⏸ Yeni oyuncu katıldı: oyun durduruldu, ülkesini seçebilir.'); } publishWorldSnapshot(); }
+          if (isNew && game.isHost && game.started) { if (game.speed > 0) { setGameSpeed(0); showDiplomaticToast('⏸ Yeni oyuncu katıldı: oyun durduruldu, ülkesini seçebilir.'); } publishScenarioDef(); publishWorldSnapshot(); }
         } else if (topic.endsWith('/leave')) {
           if (msg.id !== profile.id) { delete game.players[msg.id]; renderPlayersList(); }
         } else if (topic.endsWith('/chat')) {
@@ -2019,12 +2033,12 @@
         } else if (topic.endsWith('/action') && msg.senderId !== profile.id) {
           if (game.isHost) {
             handleRemoteAction(msg);
-            publishWorldSnapshot();
+            if (msg.type !== 'REQUEST_SNAPSHOT' && msg.type !== 'REQUEST_SCENARIO') publishWorldSnapshot();
           } else {
             handleRemoteAction(msg);
           }
         } else if (topic.endsWith('/scenario')) {
-          if (msg && msg.id && !BUILTIN_SC_IDS.includes(msg.id) && !game.isHost) { SCENARIOS[msg.id] = { ...msg, custom: true, remote: true }; if (game.pendingScenario === msg.id) initWorld(msg.id); }
+          ingestRemoteScenario(msg);
         } else if (topic.endsWith('/snapshot')) {
           applyWorldSnapshot(msg);
         }
@@ -2032,7 +2046,43 @@
     });
   }
 
-  function broadcastPresence() {
+  function publishScenarioDef() {
+    if (!game.isHost || !mqttClient || !mqttClient.connected) return;
+    const sid = game.scenario || game.pendingScenario;
+    const sc = sid && SCENARIOS[sid];
+    if (!sc) return;
+    const payload = {
+      id: sc.id,
+      label: sc.label,
+      start: sc.start,
+      custom: !!sc.custom,
+      ops: sc.ops || {},
+      nations: sc.nations || {}
+    };
+    mqttClient.publish(`msz_world_rp_1939/${game.roomCode}/scenario`, JSON.stringify(payload), { retain: true, qos: 1 });
+  }
+
+  function ingestRemoteScenario(msg) {
+    if (!msg || !msg.id || game.isHost) return;
+    const isBuiltin = typeof BUILTIN_SC_IDS !== 'undefined' && BUILTIN_SC_IDS.includes(msg.id);
+    SCENARIOS[msg.id] = {
+      id: msg.id,
+      label: msg.label || msg.id,
+      start: msg.start || [1939, 8, 1],
+      nations: msg.nations || (SCENARIOS[msg.id] && SCENARIOS[msg.id].nations) || {},
+      ops: msg.ops || {},
+      custom: !isBuiltin,
+      remote: true
+    };
+    game.pendingScenario = msg.id;
+    if (!worldInit) {
+      requestWorld(msg.id);
+    } else if (game.scenario !== msg.id) {
+      showDiplomaticToast('⚠️ Host farklı senaryo kullanıyor (' + (msg.label || msg.id) + '). Sayfayı yenileyip tekrar katıl.');
+    }
+  }
+
+    function broadcastPresence() {
     const now = Date.now();
     Object.keys(game.players).forEach(id => { if (id !== profile.id && now - (game.players[id].seen || now) > 45000) delete game.players[id]; });
     profile.isHost = !!game.isHost; profile.aggr = game.isHost ? game.aggr : undefined; checkHostMigration();
@@ -2062,10 +2112,14 @@
       started: game.started,
       date: game.date.toISOString(),
       speed: game.speed,
-      nations: Object.fromEntries(Object.entries(game.nations).map(([id, n]) => [id, {
-        gold: n.gold, sci: n.sci, dp: n.dp, mp: n.mp, tax: n.tax, wage: n.wage, tech: n.tech, techProgress: n.techProgress || 0, fortBuilds: n.fortBuilds || 0, nukes: n.nukes || 0, population: n.population,
-        ...(n.custom ? { custom: true, name: n.name, flag: n.flag, flagSvg: n.flagSvg, color: n.color, leader: n.leader, ideology: n.ideology } : {})
-      }])),
+      nations: Object.fromEntries(Object.entries(game.nations).map(([id, n]) => {
+        const isCustom = !!n.custom || !!(game.natDef && game.natDef[id] && !['GER','SOV','ITA','ENG','FRA','TUR','USA','JAP','CHI','POL','ROM','YUG','GRE','BUL','HUN','SPA','POR','SWE','NOR','FIN','BEL','HOL','SWI','DEN','BAL','IRN','AFG','SAU','THA','BRA','ARG','MEX','COL','CEN','ETH','LIB','IRL','NEP','MOL','KOS','PAL','AVU','RUS','SRB','CHN','TWN','UKR','BLR','ISR','EGY','IND','PAK','KOR','PRK','CAN','AUS','ZAF','NGA','IDN','KAZ','NLD','ROU','CZE','SVK','AUT','JPN','PRT'].includes(id));
+        return [id, {
+          gold: n.gold, sci: n.sci, dp: n.dp, mp: n.mp, tax: n.tax, wage: n.wage, tech: n.tech, techProgress: n.techProgress || 0, fortBuilds: n.fortBuilds || 0, nukes: n.nukes || 0, population: n.population,
+          custom: isCustom,
+          name: n.name, flag: n.flag, flagSvg: n.flagSvg || '', color: n.color, leader: n.leader, ideology: n.ideology
+        }];
+      })),
       regions: game.regions.filter(r => r.owner !== r.initOwner || r.coreOwner !== r.initOwner || r.ecoLvl !== 1 || r.sciLvl !== 1 || r.occupyProgress || r.occupyBy || r.fortLvl || r.invest || r.academies || r.nukePlant).map(r => ({ id: r.id, owner: r.owner, coreOwner: r.coreOwner, ecoLvl: r.ecoLvl, sciLvl: r.sciLvl, occupyProgress: r.occupyProgress || 0, occupyBy: r.occupyBy || null, fortLvl: r.fortLvl || 0, academies: r.academies || 0, invest: r.invest || null, nukePlant: !!r.nukePlant })),
       armies: game.armies.map(a => ({ ...a })),
       wars: game.wars,
@@ -2094,7 +2148,19 @@
     if (snap.date) game.date = new Date(snap.date);
     if (snap.nations) {
       Object.entries(snap.nations).forEach(([id, v]) => {
-        if (game.nations[id]) Object.assign(game.nations[id], v);
+        if (game.nations[id]) {
+          Object.assign(game.nations[id], v);
+        } else if (v && (v.custom || v.name)) {
+          game.nations[id] = {
+            id, name: v.name || id, flag: v.flag || '🏳️', flagSvg: v.flagSvg || '', color: v.color || '#64748b',
+            population: v.population || 1, tech: v.tech || 20, gold: v.gold != null ? v.gold : 250, sci: v.sci || 0,
+            dp: v.dp != null ? v.dp : 50, mp: v.mp != null ? v.mp : 100, tax: v.tax || 'med', wage: v.wage || 'med',
+            custom: true, techProgress: v.techProgress || 0, fortBuilds: v.fortBuilds || 0, nukes: v.nukes || 0,
+            leader: v.leader, ideology: v.ideology
+          };
+          if (!game.natDef) game.natDef = {};
+          if (!game.natDef[id]) game.natDef[id] = { name: game.nations[id].name, flag: game.nations[id].flag, flagSvg: game.nations[id].flagSvg, color: game.nations[id].color, pop: game.nations[id].population, isos: [] };
+        }
       });
     }
     if (snap.regions) {
@@ -2131,7 +2197,14 @@
   function handleRemoteAction(msg) {
     if (handleV17Action(msg)) return;
     if (msg.type === 'REQUEST_SNAPSHOT') {
-      if (game.isHost && game.started) publishWorldSnapshot();
+      if (game.isHost) {
+        publishScenarioDef();
+        if (game.started) publishWorldSnapshot();
+      }
+      return;
+    }
+    if (msg.type === 'REQUEST_SCENARIO') {
+      if (game.isHost) publishScenarioDef();
       return;
     }
     if (msg.type === 'START_MATCH') {
@@ -2376,8 +2449,11 @@
     const code = BROKER_LETTERS[idx] + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X');
     game.isPublic = document.getElementById('room-public').value === 'public';
     game.pendingScenario = document.getElementById('room-scenario').value;
+    game.scenario = game.pendingScenario;
     requestWorld(game.pendingScenario);
     connectMQTT(code, true);
+    setTimeout(() => { if (game.isHost) publishScenarioDef(); }, 800);
+    setTimeout(() => { if (game.isHost) publishScenarioDef(); }, 2500);
   };
 
   document.getElementById('btn-join-room').onclick = () => {
@@ -3414,7 +3490,7 @@
   function renderServerList() {
     const box = $id('server-list'); if (!box) return;
     const now = Date.now();
-    const rows = Object.values(serverMap).filter(s => now - s.seen < 12000).sort((a, b) => String(a.code).localeCompare(String(b.code)));
+    const rows = Object.values(serverMap).filter(s => now - s.seen < 25000).sort((a, b) => String(a.code).localeCompare(String(b.code)));
     box.innerHTML = '';
     if (!rows.length) { box.innerHTML = '<div class="text-slate-500 text-center py-2">Şu an açık sunucu yok.</div>'; return; }
     rows.forEach(s => {
@@ -3904,7 +3980,7 @@
     let key = civ.key; if (d.nations[key] || game.nations[key]) key = 'C_' + Math.random().toString(36).slice(2, 7);
     const nd = { name: civ.name, flag: civ.flag || '🏳️', flagSvg: civ.flagSvg || '', color: civ.color || '#64748b', pop: civ.pop || 1, isos: [] };
     d.nations[key] = nd; game.natDef[key] = nd;
-    game.nations[key] = { id: key, ...nd, population: nd.pop, tech: 20, gold: 250, sci: 0, dp: 50, mp: 100, tax: 'med', wage: 'med' };
+    game.nations[key] = { id: key, ...nd, population: nd.pop, tech: 20, gold: 250, sci: 0, dp: 50, mp: 100, tax: 'med', wage: 'med', custom: true };
     saveScn(d); renderMap(); edRefresh();
   }
   function edRemoveNation(nid) {
