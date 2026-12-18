@@ -232,3 +232,42 @@ input::placeholder { color: var(--muted); }
 
 /* v2.6.1: marka yazısı, altın %30 opaklık, üst bar ortasında */
 .hud-brand { color: rgba(212,162,76,.3); font-weight: 800; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
+
+/* ===== v2.7: grafik kalitesi ===== */
+/* Orta (q-mid) = mevcut görünüm, ek kural yok */
+
+/* DÜŞÜK: animasyon, blur, gölge, geçiş yok */
+body.q-low *, body.q-low *::before, body.q-low *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+}
+body.q-low html, body.q-low body { background: #0b1120 !important; }
+body.q-low #map-container { background: #1c2027 !important; }
+body.q-low .glass { background: #111a2e !important; }
+body.q-low .region-poly, body.q-low .region-poly:hover { filter: none !important; }
+body.q-low .moon-body, body.q-low .moon-body:hover { filter: none !important; }
+body.q-low .army-badge { transition: none !important; }
+body.q-low .moon-link, body.q-low .move-line { animation: none !important; }
+
+/* YÜKSEK: ekstra gölge, parlama ve bulanıklık */
+body.q-high .glass {
+  backdrop-filter: blur(16px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
+  box-shadow: 0 14px 40px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06) !important;
+}
+body.q-high #top-hud {
+  box-shadow: 0 8px 30px rgba(212,162,76,.14), 0 6px 24px rgba(2,6,23,.6) !important;
+}
+body.q-high #cmd-dock {
+  box-shadow: 0 0 28px rgba(212,162,76,.2), 0 12px 34px rgba(2,6,23,.6) !important;
+}
+body.q-high .hud-brand { text-shadow: 0 0 12px rgba(212,162,76,.45); }
+body.q-high #map-container { background: radial-gradient(ellipse at center, #2c3340 0%, #171b22 100%); }
+body.q-high .region-poly:hover { filter: brightness(1.25) drop-shadow(0 0 2px rgba(251,191,36,.35)); }
+body.q-high .army-selected rect.badge-bg { filter: drop-shadow(0 0 3px #fbbf24) brightness(1.25); }
+body.q-high .moon-body { filter: drop-shadow(0 0 30px rgba(226,232,240,.5)); }
+body.q-high .headline.flash { box-shadow: 0 0 24px rgba(248,113,113,.5); }
