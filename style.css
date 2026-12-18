@@ -1,273 +1,403 @@
-  * { box-sizing: border-box; user-select: none; }
-    body, html {
-      margin: 0; padding: 0; width: 100%; height: 100%;
-      overflow: hidden; background: #1e2127; color: #e2e8f0;
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-    #map-container {
-      width: 100vw; height: 100vh; background: #23272e;
-      position: relative; overflow: hidden; cursor: grab;
-    }
-    #map-container:active { cursor: grabbing; }
-    .region-poly {
-      stroke: rgba(15, 23, 42, 0.85);
-      stroke-width: 0.22px;
-      cursor: pointer;
-      transition: fill 0.35s ease, filter 0.15s, stroke 0.2s, stroke-width 0.2s;
-    }
-    .region-poly:hover { filter: brightness(1.18); }
-    .region-selected {
-      stroke: #fbbf24 !important;
-      stroke-width: 0.5px !important;
-      filter: brightness(1.12);
-    }
-    .region-peace-brush {
-      stroke: #22c55e !important;
-      stroke-width: 0.55px !important;
-      filter: brightness(1.32);
-    }
-    .region-occupying {
-      stroke: #f97316 !important;
-      stroke-width: 0.6px !important;
-      animation: occupyPulse 1.4s ease-in-out infinite;
-    }
-    @keyframes occupyPulse {
-      0%, 100% { stroke-opacity: 0.7; filter: brightness(1.05); }
-      50% { stroke-opacity: 1; filter: brightness(1.25) drop-shadow(0 0 4px #f97316); }
-    }
-    .army-badge { cursor: pointer; }
-    .army-badge:hover rect.badge-bg { filter: brightness(1.3); stroke: #fff; stroke-width: 0.2px; }
-    .army-selected rect.badge-bg {
-      stroke: #fbbf24 !important;
-      stroke-width: 0.28px !important;
-      filter: brightness(1.25);
-    }
-    .glass {
-      background: rgba(17, 20, 26, 0.92);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
-    }
-    .btn-game {
-      transition: all 0.18s ease;
-    }
-    .btn-game:hover { transform: translateY(-1px); filter: brightness(1.08); }
-    .btn-game:active { transform: translateY(0); }
-    ::-webkit-scrollbar { width: 5px; height: 5px; }
-    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
-    #selection-box {
-      position: fixed; border: 1px solid #38bdf8;
-      background: rgba(56, 189, 248, 0.18);
-      pointer-events: none; display: none; z-index: 40;
-    }
-    @keyframes feedIn { from { opacity: 0; transform: translateX(-24px) scale(.96); } to { opacity: 1; transform: none; } }
-    @keyframes feedOut { to { opacity: 0; transform: translateX(-24px) scale(.96); } }
-    .diplomatic-toast { animation: feedIn .34s cubic-bezier(.2,.8,.2,1) forwards; text-align: left; }
-    @keyframes fortGlow {
-      0%, 100% { opacity: 0.85; }
-      50% { opacity: 1; }
-    }
-    .fort-icon { animation: fortGlow 2.2s ease-in-out infinite; pointer-events: none; }
-    .occupy-label {
-      font-size: 2.2px;
-      font-weight: 800;
-      fill: #fff;
-      paint-order: stroke;
-      stroke: #0f172a;
-      stroke-width: 0.35px;
-      pointer-events: none;
-    }
-    .progress-ring { pointer-events: none; }
-    input, textarea { user-select: text; -webkit-user-select: text; }
-    #ai-messages, #ai-messages * { user-select: text; -webkit-user-select: text; }
-    :root { --hud-h: 48px; }
-    #lobby-players-panel, #side-inspector { top: calc(var(--hud-h, 48px) + 8px); }
-    #active-wars-hud > button { pointer-events: auto; }
-    .army-badge { -webkit-touch-callout: none; }
-    #chat-widget > div:first-child { cursor: pointer; }
-    @media (max-width: 768px) {
-      #top-hud { height: auto !important; flex-wrap: wrap; padding: 4px 8px; row-gap: 4px; }
-      #top-hud > div { flex-wrap: wrap; gap: 6px; }
-      #hud-resources:not(.hidden) { display: flex !important; flex-wrap: wrap; gap: 6px; padding: 2px 6px; font-size: 10px; }
-      #lobby-players-panel { width: 10.5rem; padding: 8px; font-size: 10px; }
-      #side-inspector, #side-inspector.diplomacy-inspector { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 44vh; }
-      body.army-bar-on #side-inspector, body.army-bar-on #side-inspector.diplomacy-inspector { bottom: 3.9rem; max-height: 36vh; }
-      #chat-widget { top: calc(var(--hud-h, 48px) + 8px); right: 8px; bottom: auto; width: min(15rem, 52vw); }
-      #chat-widget.collapsed #chat-messages, #chat-widget.collapsed #chat-form { display: none; }
-      #peace-modal { max-height: 62vh; overflow-y: auto; bottom: 8px; }
-      #lobby-modal { align-items: flex-start; overflow-y: auto; }
-      .speed-btn { padding: 6px 8px; }
-      #side-inspector button { min-height: 34px; }
-    }
-    .region-sea { stroke: rgba(56,100,150,.35); stroke-width: .15px; }
-    .region-sea:hover { filter: brightness(1.35); }
-    #headline-layer { position: fixed; left: 50%; top: calc(var(--hud-h,48px) + 4px); transform: translateX(-50%); z-index: 55; width: min(92vw, 40rem); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-    @keyframes hlIn { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
-    .headline { background: #f5efd9; color: #1c1917; border: 2px solid #1c1917; border-radius: 6px; padding: 8px 12px; font-family: Georgia, serif; box-shadow: 0 8px 28px rgba(0,0,0,.6); animation: hlIn .3s ease-out; user-select: text; }
-    .headline .hl-src { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
-    .headline .hl-txt { font-size: 15px; font-weight: 800; line-height: 1.25; margin-top: 2px; }
-    .headline.flash { background: #7f1d1d; color: #fff; border-color: #fecaca; }
-    .headline.flash .hl-txt { font-size: 19px; }
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🪖</text></svg>" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MSZ: World RP 1939 v2.6</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/topojson-client@3"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';document.head.appendChild(s)"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="boot-overlay" style="position:fixed;inset:0;z-index:9999;background:#0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#e2e8f0;font-family:sans-serif;transition:opacity .4s">
+    <style>@keyframes bootspin{to{transform:rotate(360deg)}}</style>
+    <div style="width:48px;height:48px;border:4px solid #334155;border-top-color:#fbbf24;border-radius:50%;animation:bootspin 1s linear infinite"></div>
+    <div style="margin-top:14px;font-weight:bold">Yükleniyor…</div>
+  </div>
 
-    /* ===== v1.9: animasyonlar & akıcı geçişler ===== */
-    html { scroll-behavior: smooth; }
-    .toast-out { animation: feedOut .3s ease-in forwards !important; }
-    .headline { width: 100%; }
-    .headline .hl-txt { font-size: 13px; }
-    .headline.flash .hl-txt { font-size: 15px; }
-    .headline.flash { animation: hlIn .3s ease-out, flashPulse 1.2s ease-in-out 3; }
-    @keyframes flashPulse { 50% { box-shadow: 0 0 0 3px rgba(254,202,202,.6), 0 8px 28px rgba(0,0,0,.6); } }
-    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes panelIn { from { opacity: 0; translate: 0 16px; scale: .97; } to { opacity: 1; translate: 0 0; scale: 1; } }
-    @keyframes sideIn { from { opacity: 0; translate: 26px 0; } to { opacity: 1; translate: 0 0; } }
-    @keyframes hudIn { from { opacity: 0; translate: 0 -100%; } to { opacity: 1; translate: 0 0; } }
-    @keyframes shine { to { background-position: 200% center; } }
-    @keyframes selPulse { 0%,100% { stroke-opacity: .75; } 50% { stroke-opacity: 1; filter: brightness(1.25) drop-shadow(0 0 3px #fbbf24); } }
-    @keyframes swordPulse { 50% { opacity: .5; } }
-    #side-inspector { animation: sideIn .28s cubic-bezier(.2,.8,.2,1); }
-    #peace-modal, #gov-modal > div, #news-modal > div, #pact-modal > div, #ai-modal > div, #lobby-modal > div { animation: panelIn .32s cubic-bezier(.2,.8,.2,1); }
-    #gov-modal, #news-modal, #pact-modal, #ai-modal, #lobby-modal { animation: fadeIn .25s ease-out; }
-    #top-hud { animation: hudIn .6s cubic-bezier(.2,.8,.2,1); }
-    #lobby-players-panel, #chat-widget { animation: fadeIn .6s ease-out; }
-    button, select, input[type=range] { transition: background-color .2s, border-color .2s, color .2s, filter .2s, transform .15s, box-shadow .2s, opacity .2s; }
-    button:not(:disabled):active { transform: scale(.96); }
-    button:disabled { cursor: not-allowed; }
-    .glass { transition: box-shadow .3s, border-color .3s; }
-    .glass:hover { border-color: rgba(251,191,36,.35); }
-    #lobby-modal h1 { color: #fff; }
-    #map-container { background: radial-gradient(ellipse at center, #2a303a 0%, #1c2027 100%); }
-    .region-poly { transition: fill .6s ease, filter .2s, stroke .25s, stroke-width .25s; }
-    .region-selected { animation: none !important; }
-    .army-badge { transition: transform .7s ease-in-out; }
-    .battle-sword { animation: swordPulse 1s ease-in-out infinite; }
-    #mqtt-dot { transition: background-color .4s; }
-    #aggr-slider { accent-color: #f59e0b; width: 100%; }
-    @media (max-width: 768px) {
-      #diplo-alert-container { width: min(18rem, 64vw); }
-      body:has(#side-inspector:not(.hidden)) #diplo-alert-container { bottom: calc(44vh + 14px); }
-    }
-    @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
-    .moon-link { fill: none; stroke: #ef4444; stroke-width: 2; stroke-dasharray: 7 8; vector-effect: non-scaling-stroke; opacity: .85; animation: dashFlow 1.6s linear infinite; pointer-events: none; }
-    .move-line { stroke: #fff; stroke-width: 1.6; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; opacity: .9; animation: dashFlow .9s linear infinite; pointer-events: none; }
-    @keyframes dashFlow { to { stroke-dashoffset: -22; } }
-    .moon-body { cursor: pointer; filter: drop-shadow(0 0 22px rgba(226,232,240,.35)); transition: filter .3s; }
-    .moon-body:hover { filter: drop-shadow(0 0 30px rgba(254,240,138,.6)) brightness(1.1); }
-    .moon-label { pointer-events: none; fill: #e2e8f0; font-weight: 800; paint-order: stroke; stroke: #0f172a; stroke-width: 6px; }
-/* v2.3: vergi/maaş seçimi (Tailwind çakışmasını önler) */
-.gov-sel { border-color: #fbbf24 !important; background-color: rgba(245, 158, 11, 0.22) !important; }
-.tax-btn, .wage-btn { cursor: pointer; }
+  <!-- ÜST DİPLOMATİK UYARI BALONU -->
+  <div id="diplo-alert-container" class="fixed left-3 bottom-3 z-50 flex flex-col justify-end gap-2 pointer-events-none w-72 max-w-[80vw]"></div>
 
-/* ===== v2.5: göz yormayan koyu strateji teması ===== */
-:root {
-  --bg-0: #0b1120; --bg-1: #0f172a; --panel: rgba(15,23,42,.78); --panel-solid: #111a2e;
-  --line: rgba(148,163,184,.14); --line-strong: rgba(148,163,184,.28);
-  --text: #dbe4f0; --muted: #8b9bb4; --accent: #d4a24c; --accent-2: #5eead4;
-  --radius: 12px; --shadow: 0 10px 30px rgba(2,6,23,.45);
-}
-html, body { background: radial-gradient(1200px 700px at 20% -10%, #15213a 0%, var(--bg-0) 60%) fixed; color: var(--text);
-  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
-.glass { background: var(--panel) !important; backdrop-filter: blur(10px) saturate(115%); -webkit-backdrop-filter: blur(10px) saturate(115%);
-  border: 1px solid var(--line) !important; border-radius: var(--radius) !important; box-shadow: var(--shadow) !important; }
-.glass:hover { border-color: rgba(212,162,76,.25) !important; }
-button { transition: background-color .18s ease, border-color .18s ease, transform .08s ease, color .18s ease; }
-button:active { transform: translateY(1px) scale(.99); }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-input, select, textarea { background-color: rgba(15,23,42,.85) !important; border-color: var(--line-strong) !important; color: var(--text) !important; border-radius: 8px !important; }
-input::placeholder { color: var(--muted); }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: rgba(148,163,184,.25); border-radius: 8px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,.4); }
-::-webkit-scrollbar-track { background: transparent; }
-.headline { font-family: Georgia, 'Times New Roman', serif; box-shadow: var(--shadow); }
 
-/* ===== v2.6: strateji arayüzü — üst komuta barı, alt dock, kaynak çubukları ===== */
-#top-hud {
-  height: 56px; background: linear-gradient(180deg, rgba(15,23,42,.96), rgba(11,17,32,.88)) !important;
-  border: none !important; border-bottom: 1px solid rgba(212,162,76,.35) !important; border-radius: 0 !important;
-  box-shadow: 0 6px 24px rgba(2,6,23,.5) !important; padding: 0 14px !important;
-}
-#top-hud > div:last-child { gap: 8px; }
-#hud-resources {
-  background: rgba(2,6,23,.55) !important; border: 1px solid var(--line) !important; border-radius: 10px !important;
-  padding: 4px 12px !important; gap: 14px !important; font-variant-numeric: tabular-nums;
-}
-#hud-resources > span { font-size: 12px; color: var(--muted); }
-#hud-resources b { color: var(--text) !important; font-size: 13px; }
-#res-gold { color: var(--accent) !important; }
-#res-sci { color: #7dd3fc !important; }
-#tech-bar-fill { background: linear-gradient(90deg,#0ea5e9,#5eead4) !important; }
-#hud-date { background: rgba(2,6,23,.55) !important; border-color: var(--line) !important; color: var(--accent) !important; border-radius: 10px !important; letter-spacing: .04em; }
-#hud-room-code { color: var(--accent-2) !important; }
-#top-hud .speed-btn { font-size: 11px; min-width: 30px; }
-#top-hud .speed-btn:not(.bg-rose-600) { color: var(--muted); }
-#btn-open-profile { background: rgba(15,23,42,.7) !important; border-radius: 10px !important; }
-#hud-nation-badge { background: rgba(212,162,76,.12) !important; color: var(--accent) !important; border: 1px solid rgba(212,162,76,.25); }
+  <!-- ORTA TUŞ SEÇİM KARESİ -->
+  <div id="selection-box"></div>
 
-#cmd-dock {
-  background: linear-gradient(180deg, rgba(15,23,42,.9), rgba(11,17,32,.95)) !important;
-  border: 1px solid rgba(212,162,76,.3) !important; border-radius: 16px !important;
-  box-shadow: 0 12px 34px rgba(2,6,23,.6), inset 0 1px 0 rgba(255,255,255,.04) !important;
-  padding: 6px 8px !important; gap: 6px !important;
-}
-#cmd-dock .dock-seg { background: rgba(2,6,23,.55); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
-#cmd-dock button { border-radius: 9px !important; font-size: 12px !important; padding: 6px 12px !important; white-space: nowrap; }
-#cmd-dock button:not(.mapmode-btn):not(#btn-gov-modal):not(#btn-open-ai-hud) { background: transparent !important; color: var(--muted); }
-#cmd-dock .mapmode-btn { background: transparent !important; color: var(--muted) !important; }
-#cmd-dock .mapmode-btn.bg-amber-500 { background: linear-gradient(180deg,#e0b15a,#b98530) !important; color: #0b1120 !important; font-weight: 800; box-shadow: 0 2px 10px rgba(212,162,76,.35); }
-#cmd-dock .mapmode-btn:hover { color: var(--text) !important; background: rgba(148,163,184,.08) !important; }
-#btn-gov-modal { background: rgba(99,102,241,.22) !important; color: #c7d2fe !important; border: 1px solid rgba(129,140,248,.35) !important; }
-#btn-open-ai-hud { background: rgba(139,92,246,.22) !important; border: 1px solid rgba(167,139,250,.35) !important; }
+  <!-- AÇILIŞ & PROFİL EKRANI -->
+  <div id="lobby-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+    <div class="glass w-full max-w-xl rounded-2xl p-6 shadow-2xl border border-slate-700/80">
+      <div class="flex items-center justify-between border-b border-slate-700/70 pb-4 mb-5">
+        <div>
+          <span class="text-xs font-bold tracking-widest text-amber-400 uppercase">MSZ Grand Strategy • 1939</span>
+          <h1 class="text-2xl font-extrabold text-white tracking-tight">Dünya RP & Strateji</h1>
+          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v2.6</p>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MQTT Multiplayer</span>
+      </div>
 
-#side-inspector { border-radius: 14px !important; border-top: 2px solid var(--accent) !important; }
-#side-inspector h2 { letter-spacing: .02em; }
-#insp-region-name { color: var(--accent) !important; }
-#side-inspector .bg-slate-900\/80, #side-inspector .bg-slate-900\/90 { background: rgba(2,6,23,.55) !important; }
+      <!-- Profil Ayarları -->
+      <div class="bg-slate-900/80 rounded-xl p-4 mb-5 border border-slate-800">
+        <div class="text-xs font-semibold text-slate-400 uppercase mb-3">Oyuncu Profili</div>
+        <div class="flex items-center gap-4">
+          <label class="relative cursor-pointer group">
+            <img id="lobby-avatar-preview" src="" alt="PP" class="w-16 h-16 rounded-full object-cover border-2 border-amber-400 bg-slate-800" />
+            <div class="absolute inset-0 rounded-full bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[10px] text-white font-semibold transition">Foto Seç</div>
+            <input type="file" id="avatar-upload-input" accept="image/*" class="hidden" />
+          </label>
+          <div class="flex-1 space-y-2.5">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Oyuncu Adı</label>
+              <input id="player-name-input" type="text" maxlength="18" value="Komutan" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-amber-400" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Sohbet İsim Rengi</label>
+              <div id="color-palette" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="border-t border-slate-700 pt-3 space-y-2">
+        <div class="font-bold text-slate-200">🎨 Grafik Kalitesi</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button data-q="low" class="quality-btn py-1.5 rounded-lg font-bold text-white bg-slate-700">Düşük<br><span class="text-[10px] font-normal text-slate-300">en hafif</span></button>
+          <button data-q="mid" class="quality-btn py-1.5 rounded-lg font-bold text-white bg-slate-700">Orta<br><span class="text-[10px] font-normal text-slate-300">normal</span></button>
+          <button data-q="high" class="quality-btn py-1.5 rounded-lg font-bold text-white bg-slate-700">Yüksek<br><span class="text-[10px] font-normal text-slate-300">ekstra efekt</span></button>
+        </div>
+      </div>
 
-#lobby-players-panel { border-radius: 14px !important; border-left: 2px solid var(--accent-2) !important; }
+      <div class="grid grid-cols-2 gap-2 mb-4">
+        <button id="tab-single" class="py-2 rounded-xl font-bold text-sm">🧑‍✈️ Tek Oyuncu</button>
+        <button id="tab-multi" class="py-2 rounded-xl font-bold text-sm">🌐 Çok Oyunculu</button>
+      </div>
 
-#mobile-army-bar { border-radius: 14px !important; }
-#chat-widget { border-radius: 14px !important; }
-#peace-modal { border-radius: 16px !important; }
-#diplo-alert-container > * { border-radius: 12px; }
+      <div id="single-panel" class="hidden space-y-2 mb-4">
+        <div class="text-xs text-slate-400">Senaryo seç — tek başına oyna, diğer ülkeler bot:</div>
+        <button data-scenario="ww1" class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left"><b class="text-amber-300">I. Dünya Savaşı</b> <span class="text-slate-400 text-xs">• 28 Temmuz 1914</span></button>
+        <button data-scenario="ww2" class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left"><b class="text-amber-300">II. Dünya Savaşı</b> <span class="text-slate-400 text-xs">• 1 Eylül 1939</span></button>
+        <button data-scenario="modern" class="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left"><b class="text-amber-300">Modern Dünya</b> <span class="text-slate-400 text-xs">• 1 Ocak 2026</span></button>
+      </div>
 
-/* v2.6.1: marka yazısı, altın %30 opaklık, üst bar ortasında */
-.hud-brand { color: rgba(212,162,76,.3); font-weight: 800; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
+      <div id="multi-panel" class="hidden mb-4">
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          <select id="room-scenario" class="bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white">
+            <option value="ww2">II. Dünya Savaşı (1939)</option>
+            <option value="ww1">I. Dünya Savaşı (1914)</option>
+            <option value="modern">Modern Dünya (2026)</option>
+          </select>
+          <select id="room-public" class="bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white">
+            <option value="public">Açık (listede görünür)</option>
+            <option value="private">Gizli (sadece kodla)</option>
+          </select>
+        </div>
+        <!-- Oda Bağlantısı -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btn-create-room" class="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20">
+          + Yeni Oda Kur (Host)
+        </button>
+        <div class="flex gap-2">
+          <input id="join-room-input" type="text" maxlength="6" placeholder="Oda Kodu" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-center font-mono uppercase tracking-widest text-white focus:outline-none focus:border-sky-400" />
+          <button id="btn-join-room" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm transition shrink-0">
+            Katıl
+          </button>
+        </div>
+      </div>
+      <div id="server-list" class="mt-3 space-y-1.5 max-h-40 overflow-y-auto text-xs"></div>
+      </div>
+      <button id="btn-open-ai" class="w-full mt-3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm transition">🤖 Rehber AI'ya Sor — oyunu bana öğret</button>
+      <div id="lobby-status" class="text-xs text-slate-400 mt-3 text-center">Oda kur / katıl → haritadan eyalet/ülke seç → Hazır ver.<br>Kontroller: Sol tık ordu/eyalet seç • Sağ tık hareket • Orta tuş sürükle çoklu seçim • Shift+tık ek<br>⌨️ Space: durdur/devam • M: hız 1x→5x (döngü)<br>📱 Mobil: dokun = seç • ordu üstüne basılı tut = çoklu seçim • Hareket modunda hedefe dokunle.</div>
+    </div>
+  </div>
 
-/* ===== v2.7: grafik kalitesi ===== */
-/* Orta (q-mid) = mevcut görünüm, ek kural yok */
+  <!-- ÜST KONTROL BARI -->
+  <header id="top-hud" class="hidden fixed top-0 left-0 right-0 h-12 glass z-30 px-3 flex items-center justify-between gap-2 text-xs">
+    <div class="flex items-center gap-3">
+      <button id="btn-open-profile" class="flex items-center gap-2 bg-slate-800/90 hover:bg-slate-700 px-2.5 py-1 rounded-lg border border-slate-700">
+        <img id="hud-avatar" src="" class="w-6 h-6 rounded-full object-cover border border-amber-400" />
+        <span id="hud-player-name" class="font-bold">Komutan</span>
+        <span id="hud-nation-badge" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-900 text-amber-300">Ülke Seçilmedi</span>
+      </button>
 
-/* DÜŞÜK: animasyon, blur, gölge, geçiş yok */
-body.q-low *, body.q-low *::before, body.q-low *::after {
-  animation: none !important;
-  transition: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  text-shadow: none !important;
-  box-shadow: none !important;
-}
-body.q-low html, body.q-low body { background: #0b1120 !important; }
-body.q-low #map-container { background: #1c2027 !important; }
-body.q-low .glass { background: #111a2e !important; }
-body.q-low .region-poly, body.q-low .region-poly:hover { filter: none !important; }
-body.q-low .moon-body, body.q-low .moon-body:hover { filter: none !important; }
-body.q-low .army-badge { transition: none !important; }
-body.q-low .moon-link, body.q-low .move-line { animation: none !important; }
+      <div id="hud-resources" class="hidden md:flex items-center gap-3 bg-slate-900/80 px-3 py-1 rounded-lg border border-slate-800">
+        <span>💰 <b id="res-gold" class="text-amber-400">1500</b> <small id="res-gold-inc" class="text-emerald-400">(+haftalık)</small></span>
+        <span class="flex items-center gap-1.5">🔬 <span class="relative inline-block w-24 h-3 rounded bg-slate-800 border border-slate-600 overflow-hidden"><span id="tech-bar-fill" class="absolute inset-y-0 left-0 bg-sky-500" style="width:0%"></span></span> <b id="res-sci" class="text-sky-400">%0.0</b> <small id="res-sci-inc" class="text-sky-300">(+50/ay)</small></span>
+        <span>🕊️ <b id="res-dp" class="text-purple-400">50</b></span>
+        <span>👥 <b id="res-mp" class="text-emerald-400">500</b></span>
+      </div>
+    </div>
 
-/* YÜKSEK: ekstra gölge, parlama ve bulanıklık */
-body.q-high .glass {
-  backdrop-filter: blur(16px) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
-  box-shadow: 0 14px 40px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06) !important;
-}
-body.q-high #top-hud {
-  box-shadow: 0 8px 30px rgba(212,162,76,.14), 0 6px 24px rgba(2,6,23,.6) !important;
-}
-body.q-high #cmd-dock {
-  box-shadow: 0 0 28px rgba(212,162,76,.2), 0 12px 34px rgba(2,6,23,.6) !important;
-}
-body.q-high .hud-brand { text-shadow: 0 0 12px rgba(212,162,76,.45); }
-body.q-high #map-container { background: radial-gradient(ellipse at center, #2c3340 0%, #171b22 100%); }
-body.q-high .region-poly:hover { filter: brightness(1.25) drop-shadow(0 0 2px rgba(251,191,36,.35)); }
-body.q-high .army-selected rect.badge-bg { filter: drop-shadow(0 0 3px #fbbf24) brightness(1.25); }
-body.q-high .moon-body { filter: drop-shadow(0 0 30px rgba(226,232,240,.5)); }
-body.q-high .headline.flash { box-shadow: 0 0 24px rgba(248,113,113,.5); }
+
+    <span class="hud-brand">MSZ World RP v2.6</span>
+    <div class="flex items-center gap-2">
+      <div class="bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700 font-mono font-bold text-amber-300" id="hud-date">1 Eylül 1939</div>
+      <div class="flex items-center bg-slate-900 rounded-lg border border-slate-700 overflow-hidden">
+        <button data-speed="0" class="speed-btn px-2 py-1 bg-rose-600 text-white font-bold" title="Duraklat">⏸</button>
+        <button data-speed="1" class="speed-btn px-2 py-1 hover:bg-slate-800">1x</button>
+        <button data-speed="2" class="speed-btn px-2 py-1 hover:bg-slate-800">2x</button>
+        <button data-speed="3" class="speed-btn px-2 py-1 hover:bg-slate-800">3x</button>
+        <button data-speed="4" class="speed-btn px-2 py-1 hover:bg-slate-800">4x</button>
+        <button data-speed="5" class="speed-btn px-2 py-1 hover:bg-slate-800">5x</button>
+      </div>
+      <div class="bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300">
+        Oda: <b id="hud-room-code" class="text-sky-400 font-mono select-all">----</b>
+      </div>
+    </div>
+  </header>
+
+
+  <!-- ALT KOMUTA DOCK'U: harita modu, yönetim, rehber -->
+  <nav id="cmd-dock" class="hidden fixed bottom-8 left-1/2 -translate-x-1/2 z-30 glass rounded-2xl px-2 py-1.5 flex items-center gap-2 max-w-[96vw] overflow-x-auto">
+      <div class="dock-seg flex items-center gap-1">
+      <button data-mapmode="political" class="mapmode-btn px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold">Siyasi</button>
+      <button data-mapmode="diplomacy" class="mapmode-btn px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Diplomasi</button>
+      <button id="btn-gov-modal" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">🏛️ Yönetim</button>
+      <button id="btn-open-ai-hud" class="px-2.5 py-1 rounded bg-violet-600 hover:bg-violet-500 text-white font-semibold" title="Rehber AI">🤖</button>
+    </div>
+  </nav>
+
+  <!-- SOL ÜST LOBİ & HAZIR PANELİ -->
+  <aside id="lobby-players-panel" class="hidden fixed top-14 left-3 w-64 glass rounded-xl p-3 z-20 text-xs shadow-xl">
+    <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700/70">
+      <span class="font-bold text-amber-400">Odadaki Oyuncular</span>
+      <span id="game-state-badge" class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">Hazırlık</span>
+    </div>
+    <div id="players-list" class="space-y-1.5 max-h-44 overflow-y-auto mb-2.5"></div>
+    <div id="lobby-controls" class="space-y-1.5">
+      <div id="aggr-box" class="bg-slate-900/90 border border-slate-700 rounded-lg p-2">
+        <div class="flex justify-between items-center mb-1"><span class="font-bold text-slate-200">🤖 Bot Saldırganlığı</span><span class="text-amber-300 font-bold">%<span id="aggr-val">50</span> <small id="aggr-label" class="text-slate-400 font-normal">Dengeli</small></span></div>
+        <input id="aggr-slider" type="range" min="0" max="100" step="5" value="50" />
+        <div class="flex justify-between text-[9px] text-slate-500"><span>0 = barışçıl</span><span>50 = normal</span><span>100 = kaos</span></div>
+        <div id="aggr-note" class="text-[9px] text-slate-500 mt-0.5">Yalnızca oda sahibi ayarlar.</div>
+      </div>
+      <button id="btn-toggle-ready" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">
+        ✓ Hazır Ver
+      </button>
+      <button id="btn-start-match" class="hidden w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition">
+        ▶ Oyunu Başlat (Herkes Hazır)
+      </button>
+    </div>
+  </aside>
+
+  <!-- SOL ALT AKTİF SAVAŞLAR & BARIŞ ROZETLERİ -->
+  <div id="active-wars-hud" class="fixed z-[35] flex flex-row flex-wrap justify-center gap-2" style="top:calc(var(--hud-h,48px) + 6px);left:50%;transform:translateX(-50%);max-width:94vw;pointer-events:none"></div>
+
+  <!-- SAĞ BÖLGE / ÜLKE DETAY PANELİ -->
+  <aside id="side-inspector" class="hidden fixed top-14 right-3 w-80 glass rounded-xl p-3.5 z-20 text-xs shadow-2xl max-h-[60vh] overflow-y-auto">
+    <div class="flex items-start justify-between border-b border-slate-700/70 pb-2.5 mb-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="insp-flag" class="text-xl">🏳️</span>
+          <h2 id="insp-nation-name" class="text-sm font-extrabold text-white">Ülke</h2>
+        </div>
+        <div id="insp-region-name" class="text-[11px] text-amber-300 mt-0.5">Eyalet: -</div>
+      </div>
+      <button id="btn-close-insp" class="text-slate-400 hover:text-white text-sm px-1">✕</button>
+    </div>
+
+    <div id="insp-diplomacy-stats" class="hidden grid grid-cols-3 gap-1.5 mb-3">
+      <div class="rounded-lg bg-slate-900/90 border border-slate-700 p-2"><div class="text-[10px] text-slate-400">Ekonomi</div><b id="insp-country-economy" class="text-amber-300">-</b></div>
+      <div class="rounded-lg bg-slate-900/90 border border-slate-700 p-2"><div class="text-[10px] text-slate-400">Nüfus</div><b id="insp-country-population" class="text-sky-300">-</b></div>
+      <div class="rounded-lg bg-slate-900/90 border border-slate-700 p-2"><div class="text-[10px] text-slate-400">Teknoloji</div><b id="insp-country-tech" class="text-emerald-300">20 / 100</b></div>
+    </div>
+
+    <div id="insp-claim-box" class="hidden mb-3">
+      <button id="btn-claim-nation" class="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">
+        🚩 Bu Ülkeyi Yönet
+      </button>
+    </div>
+
+    <div id="insp-own-controls" class="hidden space-y-3">
+      <div class="grid grid-cols-2 gap-2 bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
+        <div>
+          <div class="text-slate-400 text-[10px]">Ekonomi Seviyesi</div>
+          <div class="font-bold text-amber-400">Sv. <span id="insp-eco-lvl">1</span></div>
+          <button id="btn-invest-eco" class="mt-1.5 w-full py-1 rounded bg-amber-600/80 hover:bg-amber-500 text-white font-semibold">+ Yatırım (1000💰)</button>
+        </div>
+        <div>
+          <div class="text-slate-400 text-[10px]">Bilim Akademisi</div>
+          <div class="font-bold text-sky-400"><span id="insp-sci-lvl">0</span> adet</div>
+          <div class="text-[9px] text-slate-500 mt-1.5 leading-tight">🏗️ İnşaat menüsünden kur (5000💰)</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
+        <div class="flex justify-between items-center mb-1.5">
+          <span class="font-bold text-slate-200">Askeri Seferberlik</span>
+          <span class="text-[10px] text-slate-400">5000💰 + 160👥</span>
+        </div>
+        <button id="btn-recruit-army" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold btn-game">
+          + Tümen Bas (3 Birlik)
+        </button>
+      </div>
+
+      <div class="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
+        <div class="flex justify-between items-center mb-1.5">
+          <span class="font-bold text-slate-200">🏰 Kale / Sur</span>
+          <span class="text-[10px] text-slate-400">Sv. <b id="insp-fort-lvl" class="text-amber-300">0</b> • kaleli eyalet: 6 gün</span>
+        </div>
+        <button id="btn-build-fort" class="w-full py-1.5 rounded-lg bg-stone-600 hover:bg-stone-500 text-white font-bold btn-game">
+          🏯 Kale İnşa / Yükselt (1600💰)
+        </button>
+        <div class="text-[10px] text-slate-400 mt-1.5 leading-tight">Kale, işgal süresini uzatır. Yan yana kaleler düşmanı yavaşlatır; düşman kaleyi almadan ilerleyemez gibi davranır.</div>
+      </div>
+    </div>
+
+    <div id="insp-army-controls" class="hidden mt-3 bg-slate-900/90 p-2.5 rounded-lg border border-amber-500/40">
+      <div class="flex justify-between items-center mb-1">
+        <span class="font-bold text-amber-300">Seçili Ordu (<span id="insp-army-count">1</span>)</span>
+        <span class="text-[11px]">Moral: <b id="insp-army-morale" class="text-emerald-400">100%</b> • Güç: <b id="insp-army-strength">3</b></span>
+      </div>
+      <div class="text-[10px] text-slate-400 mb-2">Ordunu seç, <b>Hareket Et</b> modunu aç ve hedef eyalete/konuma sağ tıkla. Orta tuşla sürükleyerek çoklu seçim yapabilirsin.</div>
+      <button id="btn-army-move-mode" class="w-full py-1.5 mb-2 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold">📍 Hareket Et: Kapalı</button>
+      <div class="flex items-center justify-between gap-2 mb-2 text-[10px] text-slate-300">
+        <span>Hareket hızı</span>
+        <select id="army-move-speed" class="bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white"><option value="6">Yavaş (6 gün)</option><option value="3" selected>Normal (3 gün)</option><option value="1">Hızlı (1 gün)</option></select>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 mb-1.5">
+        <button id="btn-merge-army" class="py-1 rounded bg-sky-700 hover:bg-sky-600 text-white font-semibold text-[11px]">🔗 Birleştir</button>
+        <button id="btn-split-army" class="py-1 rounded bg-indigo-700 hover:bg-indigo-600 text-white font-semibold text-[11px]">✂️ Böl</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button id="btn-disband-army" class="py-1 rounded bg-rose-700 hover:bg-rose-600 text-white font-semibold">🗑️ Tam Terhis</button>
+        <button id="btn-partial-disband-army" class="py-1 rounded bg-rose-900 hover:bg-rose-800 text-white font-semibold">➖ Kısmi Terhis</button>
+      </div>
+    </div>
+
+    <div id="insp-foreign-controls" class="hidden space-y-2.5">
+      <div class="flex items-center justify-between bg-slate-900/80 px-2.5 py-1.5 rounded-lg border border-slate-800">
+        <span class="text-slate-400">İlişki Durumu:</span>
+        <span id="insp-relation-val" class="font-bold text-slate-200">0</span>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button id="btn-diplo-improve" class="py-1.5 px-2 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold">🤝 İlişki Geliştir</button>
+        <button id="btn-diplo-insult" class="py-1.5 px-2 rounded bg-orange-700 hover:bg-orange-600 text-white font-semibold">💢 Hakaret Et</button>
+        <button id="btn-diplo-invite" class="col-span-2 py-1.5 px-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">
+          🏛️ Başkentimize Bekleriz
+        </button>
+        <button id="btn-diplo-ally" class="py-1.5 px-2 rounded bg-sky-700 hover:bg-sky-600 text-white font-semibold">🛡️ İttifak Kur</button>
+        <button id="btn-diplo-access" class="py-1.5 px-2 rounded bg-slate-700 hover:bg-slate-600 text-white font-semibold">🥾 Askeri Erişim</button>
+        <button id="btn-diplo-trade" class="py-1.5 px-2 rounded bg-teal-700 hover:bg-teal-600 text-white font-semibold">🔬 Teknoloji Al (1600💰)</button>
+        <button id="btn-diplo-break" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-slate-700 text-white font-semibold border border-slate-600">💔 İttifakı Boz</button>
+        <button id="btn-diplo-revoke" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-slate-700 text-white font-semibold border border-slate-600">🚫 Erişimini Kaldır</button>
+        <button id="btn-diplo-war" class="py-1.5 px-2 rounded bg-rose-700 hover:bg-rose-600 text-white font-bold">⚔️ Savaş İlan Et</button>
+      </div>
+      <div class="text-[10px] text-slate-400 text-center">* Savaş ilanı için ilişkinin -30 veya altında olması gerekir.</div>
+    </div>
+  </aside>
+
+  <!-- DEVLET YÖNETİMİ MODALI -->
+  <div id="gov-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
+    <div class="glass w-full max-w-md rounded-2xl p-5 text-xs border border-slate-700">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-4">
+        <h3 class="text-base font-extrabold text-white">🏛️ Devlet Yönetimi & Ekonomi</h3>
+        <button id="btn-close-gov" class="text-slate-400 hover:text-white text-base">✕</button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label class="block font-bold text-slate-300 mb-1.5">Vergi Oranları</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-tax="low" class="tax-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Düşük<br><span class="text-[10px] text-emerald-400">Gelir -20% | Moral +</span></button>
+            <button data-tax="med" class="tax-btn py-2 rounded-lg border border-amber-400 bg-amber-500/20 font-bold">Orta<br><span class="text-[10px] text-slate-300">Dengeli</span></button>
+            <button data-tax="high" class="tax-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Yüksek<br><span class="text-[10px] text-rose-400">Gelir +35% | Moral -</span></button>
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1.5">Ordu Maaşları</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-wage="low" class="wage-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Düşük<br><span class="text-[10px] text-rose-400">Gider düşük</span></button>
+            <button data-wage="med" class="wage-btn py-2 rounded-lg border border-amber-400 bg-amber-500/20 font-bold">Orta<br><span class="text-[10px] text-slate-300">Gider orta</span></button>
+            <button data-wage="high" class="wage-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Yüksek<br><span class="text-[10px] text-emerald-400">Gider yüksek</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BARIŞ ANTLAŞMASI & EYALET İLHAK MASASI MODALI -->
+  <div id="peace-modal" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-40 glass w-[95%] max-w-2xl rounded-2xl p-4 text-xs border border-amber-500/50 shadow-2xl">
+    <div class="flex items-center justify-between border-b border-slate-700 pb-2.5 mb-3">
+      <div class="flex items-center gap-2">
+        <span id="peace-enemy-flag" class="text-xl">🏳️</span>
+        <div>
+          <h3 class="font-extrabold text-sm text-white">Barış Masası: <span id="peace-enemy-name" class="text-amber-400">Ülke</span></h3>
+          <div class="text-[11px] text-slate-300">Savaş Üstünlüğü: <b id="peace-war-score" class="text-emerald-400">0%</b> • Kalan Yıldız Bütçesi: <b id="peace-stars" class="text-amber-300">0 ⭐</b> • Seçili Eyalet Yıldızı: <b id="peace-selected-stars" class="text-sky-300">0 ⭐</b></div>
+        </div>
+      </div>
+      <button id="btn-close-peace" class="text-slate-400 hover:text-white text-base">✕</button>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
+      <button id="btn-white-peace" class="py-2 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold disabled:opacity-40">
+        🏳️ Beyaz Barış<br><span class="text-[10px] font-normal text-slate-300">≥%10 üstünlük</span>
+      </button>
+      <button id="btn-peace-gold" class="py-2 px-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold disabled:opacity-40">
+        💰 Tazminat<br><span class="text-[10px] font-normal text-amber-100">+1000💰 (≥%25)</span>
+      </button>
+      <button id="btn-peace-vassal" class="py-2 px-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold disabled:opacity-40">
+        👑 Vasal Yap<br><span class="text-[10px] font-normal text-purple-100">≥%50 üstünlük</span>
+      </button>
+      <button id="btn-peace-annex" class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-40">
+        🏴 Eyalet Al (<span id="peace-selected-count">0</span>)<br><span class="text-[10px] font-normal text-emerald-100">En az 1 eyalet seç</span>
+      </button>
+    </div>
+    <button id="btn-peace-offer" class="w-full mb-2 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold">🤝 Karşılıklı Barış Teklif Et <span class="font-normal text-[10px]">(karşı oyuncu kabul etmeli)</span></button>
+    <div id="peace-selected-list" class="text-[10px] text-emerald-200 bg-emerald-950/40 border border-emerald-500/25 px-2.5 py-1.5 rounded-lg mb-2 max-h-14 overflow-y-auto">
+      Seçili eyalet yok — haritadan düşman eyaletlerine tıkla veya sürükle.
+    </div>
+    <div class="text-[11px] text-slate-300 bg-slate-900/80 px-3 py-1.5 rounded-lg">
+      💡 <b>Eyalet İlhakı:</b> Düşman eyaletlerine tıklayarak veya sürükleyerek yıldız bütçen kadar eyalet seç, ardından <b>Eyalet Al</b> ile kalıcı olarak topraklarına kat. <b>Bir savaşta düşmanın toplam yıldızlarının en fazla %25'i alınabilir</b> (her zaman en az 1 eyalet).
+    </div>
+  </div>
+
+  <!-- MOBİL ORDU ÇUBUĞU -->
+  <div id="mobile-army-bar" class="hidden fixed left-1/2 -translate-x-1/2 bottom-28 z-30 glass rounded-xl p-1.5 flex items-center gap-1 text-[11px] font-bold md:hidden">
+    <span id="mab-count" class="px-1.5 text-amber-300 whitespace-nowrap">0 ordu</span>
+    <button id="mab-multi" class="px-2 py-2 rounded bg-slate-700 text-white">☑️ Çoklu</button>
+    <button id="mab-merge" class="px-2 py-2 rounded bg-sky-700 text-white">🔗</button>
+    <button id="mab-split" class="px-2 py-2 rounded bg-indigo-700 text-white">✂️</button>
+    <button id="mab-move" class="px-2 py-2 rounded bg-amber-600 text-slate-950">📍</button>
+    <button id="mab-clear" class="px-2 py-2 rounded bg-rose-700 text-white">✖</button>
+  </div>
+
+  <!-- REHBER AI -->
+  <div id="ai-modal" class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 sm:p-4">
+    <div class="glass w-full sm:max-w-lg h-[85vh] sm:h-[34rem] rounded-t-2xl sm:rounded-2xl flex flex-col border border-violet-500/50">
+      <div class="flex items-center justify-between px-3 py-2.5 border-b border-slate-700">
+        <div><div class="font-extrabold text-white text-sm">🤖 Rehber AI</div><div id="ai-mode" class="text-[10px] text-slate-400">Yerleşik rehber modu</div></div>
+        <div class="flex gap-1"><button id="btn-ai-settings" class="px-2 py-1 rounded bg-slate-800 text-[11px]">⚙️ Claude</button><button id="btn-ai-close" class="px-2 py-1 text-slate-400 hover:text-white">✕</button></div>
+      </div>
+      <div id="ai-settings" class="hidden px-3 py-2 border-b border-slate-700 text-[11px] space-y-1.5">
+        <div class="text-slate-300">İsteğe bağlı: gerçek Claude ile sohbet için Anthropic API anahtarını gir. Anahtar yalnızca bu tarayıcıda saklanır, sadece Anthropic'e gönderilir, odadaki oyunculara gitmez.</div>
+        <div class="flex gap-1"><input id="ai-key-input" type="password" placeholder="sk-ant-..." class="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white" /><button id="btn-ai-key-save" class="px-2 rounded bg-emerald-600 text-white font-bold">Kaydet</button><button id="btn-ai-key-clear" class="px-2 rounded bg-slate-700 text-white">Sil</button></div>
+      </div>
+      <div id="ai-messages" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
+      <div id="ai-chips" class="px-3 pb-1.5 flex gap-1 overflow-x-auto whitespace-nowrap"></div>
+      <form id="ai-form" class="flex border-t border-slate-800 bg-slate-900/90">
+        <input id="ai-input" type="text" autocomplete="off" placeholder="Oyun hakkında bir şey sor..." class="flex-1 bg-transparent px-3 py-2.5 text-xs text-white focus:outline-none" />
+        <button type="submit" class="px-4 text-violet-300 hover:text-violet-200 font-bold text-xs">Sor</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- SAĞ ALT RP SOHBET EKRANI -->
+  <div id="chat-widget" class="hidden fixed bottom-3 right-3 w-80 glass rounded-xl z-20 flex flex-col overflow-hidden border border-slate-700/80 shadow-xl">
+    <div class="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex justify-between items-center text-xs">
+      <span class="font-bold text-slate-200">💬 Diplomasi & RP Sohbeti</span>
+      <span id="mqtt-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+    </div>
+    <div id="chat-messages" class="h-44 overflow-y-auto p-2.5 space-y-2 text-xs"></div>
+    <form id="chat-form" class="flex border-t border-slate-800 bg-slate-900/90">
+      <input id="chat-input" type="text" placeholder="RP mesajı veya telgraf yaz..." class="flex-1 bg-transparent px-2.5 py-2 text-xs text-white focus:outline-none" />
+      <button type="submit" class="px-3 text-amber-400 hover:text-amber-300 font-bold text-xs">Gönder</button>
+    </form>
+  </div>
+
+  <!-- DÜNYA HARİTASI -->
+  <div id="map-container">
+    <svg id="world-svg" width="100%" height="100%"></svg>
+  </div>
+
+<script src="script.js"></script>
+</body>
+</html>
