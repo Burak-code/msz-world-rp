@@ -207,7 +207,7 @@
       game.nations[nid] = {
         id: nid, name: data.name, flag: data.flag, flagSvg: data.flagSvg || (NATION_FLAG_ISO2[nid] ? `https://flagcdn.com/${NATION_FLAG_ISO2[nid]}.svg` : ''), color: data.color,
         population: data.pop || NATION_POPULATION_M[nid] || 1, tech: 20, gold: 250, sci: 0, dp: 50, mp: 100,
-        tax: 'med', wage: 'med'
+        tax: 'med', wage: 'med', happiness: 55, taxLocked: false
       };
       data.isos.forEach(iso => isoToNation[iso] = nid);
       { const st = (game.stats || {})[nid] || {}; game.nations[nid].tech = Number(st.tech) || 20; game.nations[nid].extraIncome = Number(st.income) || 0; game.nations[nid].extraResearch = Number(st.research) || 0; }
@@ -236,8 +236,8 @@
     function splitCountry(f, cname, ci) {
       let area = 0, cen = [0, 0];
       try { area = d3.geoArea(f); cen = d3.geoCentroid(f); } catch (_) {}
-      // v2.8: ~2x eyalet (üst sınır 28, daha sık örnekleme)
-      const n = area > 0.0004 ? Math.max(2, Math.min(28, Math.round(Math.sqrt(area / 0.00045)))) : 1;
+      // v2.9: toplam eyalet ~2x (üst sınır 56)
+      const n = area > 0.00025 ? Math.max(2, Math.min(56, Math.round(Math.sqrt(area / 0.00045) * 2))) : 1;
       const whole = [{ name: cname, feature: f, centroid: cen }];
       if (n === 1 || !f.geometry) return whole;
       let bb; try { bb = d3.geoBounds(f); } catch (_) { return whole; }
@@ -248,12 +248,12 @@
       const kx = Math.max(0.3, Math.cos(cen[1] * Math.PI / 180));
       const rnd = seeded(ci * 7919 + 13);
       const pts = [];
-      for (let t = 0; t < 6000 && pts.length < 520; t++) {
+      for (let t = 0; t < 12000 && pts.length < 1200; t++) {
         const u = x0 + rnd() * (x1 - x0), la = y0 + rnd() * (y1 - y0);
         let ok = false; try { ok = d3.geoContains(f, [W(u), la]); } catch (_) {}
         if (ok) pts.push([u, la]);
       }
-      if (pts.length < n * 4) return whole;
+      if (pts.length < n * 3) return whole;
       const dist = (p, q) => { const dx = (p[0] - q[0]) * kx, dy = p[1] - q[1]; return dx * dx + dy * dy; };
       const cu = U(cen[0]), cc = [cu, cen[1]];
       let seeds = [pts.reduce((best, p) => dist(p, cc) < dist(best, cc) ? p : best, pts[0])];
@@ -302,7 +302,7 @@
       const iso = f.id != null ? String(f.id).padStart(3, '0') : 'X' + ci;
       if (iso === '010') return;
       const nid = game.emptyAll ? 'EMPTY' : (isoToNation[iso] || ('UNK_' + iso));
-      if (!game.nations[nid] && !game.emptyAll) game.nations[nid] = { id:nid, name:(iso === '376' ? 'Filistin' : ((f.properties && f.properties.name) || ('Ülke ' + iso))), flag:(iso === '376' ? '🇵🇸' : '🏳️'), flagSvg:'', color:'#'+(((parseInt(iso,10)||7)*2654435761)>>>0 & 0xffffff).toString(16).padStart(6,'0'), population:1, tech:20, gold:100, sci:0, dp:50, mp:50, tax:'med', wage:'med' };
+      if (!game.nations[nid] && !game.emptyAll) game.nations[nid] = { id:nid, name:(iso === '376' ? 'Filistin' : ((f.properties && f.properties.name) || ('Ülke ' + iso))), flag:(iso === '376' ? '🇵🇸' : '🏳️'), flagSvg:'', color:'#'+(((parseInt(iso,10)||7)*2654435761)>>>0 & 0xffffff).toString(16).padStart(6,'0'), population:1, tech:20, gold:100, sci:0, dp:50, mp:50, tax:'med', wage:'med', happiness:55, taxLocked:false };
       const cname = iso === '376' ? 'Filistin' : ((f.properties && f.properties.name) || (game.nations[nid] || {}).name || 'Bölge');
       splitCountry(f, cname, ci).forEach((p, k) => {
         game.regions.push({
@@ -351,6 +351,7 @@
   const overlaysLayer = mapLayer.append('g').attr('id', 'overlays-layer'); // kale + işgal yazıları
   const battlesLayer = mapLayer.append('g').attr('id', 'battles-layer');
   const armiesLayer = mapLayer.append('g').attr('id', 'armies-layer');
+  const labelsLayer = mapLayer.append('g').attr('id', 'labels-layer').attr('pointer-events', 'none');
   // küre görünümü: arka plan + atmosfer halesi (haritanın altında), gölgelendirme (üstünde)
   const globeBack = mapLayer.insert('g', '#regions-layer').attr('id', 'globe-back').style('display', 'none');
   const globeFront = mapLayer.insert('g', '#overlays-layer').attr('id', 'globe-front').attr('pointer-events', 'none').style('display', 'none');
@@ -857,6 +858,7 @@
         const economy = game.regions.filter(r => r.owner === nat.id).reduce((sum, r) => sum + r.ecoLvl * 45, 50);
         document.getElementById('insp-country-economy').textContent = kfmt(nat.gold || economy) + ' 💰';
         document.getElementById('insp-country-population').textContent = (nat.population || 1) + ' Mn';
+        { const hh = document.getElementById('insp-country-happiness'); if (hh) { const hv = Math.round(Number(nat.happiness) || 55); hh.textContent = hv + '%'; hh.className = hv < 10 ? 'text-rose-400' : (hv < 35 ? 'text-orange-300' : 'text-pink-300'); } }
         document.getElementById('insp-country-tech').textContent = `${Math.round(nat.tech || 20)} / 1000`;
       }
 
@@ -1515,9 +1517,10 @@
   document.querySelectorAll('.tax-btn').forEach(btn => {
     btn.onclick = () => {
       if (!profile.nationId) return;
-      game.nations[profile.nationId].tax = btn.dataset.tax;
+      const nn = game.nations[profile.nationId];
+      if (nn && nn.taxLocked) return showDiplomaticToast('İsyan sonrası vergi kilitli: her zaman 0 gelir.');
+      nn.tax = btn.dataset.tax;
       syncGovUI();
-      
       updateTopHUD();
       broadcastAction({type:'SET_TAX', nationId:profile.nationId, value:btn.dataset.tax});
     };
@@ -1794,22 +1797,43 @@
 
     if (isNewWeek) {
       Object.values(game.nations).forEach(nat => {
-        const myRegs = game.regions.filter(r => r.owner === nat.id);
+        if (nat.rebelOf || nat.id === 'SEA' || nat.id === 'BARREN' || nat.id === 'EMPTY') return;
+        const myRegs = game.regions.filter(r => r.owner === nat.id && !r.sea);
         const ecoSum = myRegs.reduce((sum, r) => sum + r.ecoLvl * 45, 0);
         const sciSum = myRegs.reduce((sum, r) => sum + r.sciLvl * 8, 0);
-        const taxMult = nat.tax === 'high' ? 1.35 : (nat.tax === 'low' ? 0.8 : 1.0);
-        const wageCost = nat.wage === 'high' ? 60 : (nat.wage === 'low' ? 10 : 30);
-        const upkeep = game.armies.filter(a => a.nationId === nat.id).reduce((s, a) => s + a.count, 0) * 2;
+        const pop = Math.max(1, Number(nat.population) || 1);
+        // Ekonomi + nüfus ölçekli vergi: küçük ülke düşük taban, büyük ülke daha yüksek
+        const sizeScale = Math.min(2.2, Math.max(0.55, Math.sqrt((ecoSum + 40) * pop) / 45));
+        let taxMult = nat.taxLocked ? 0 : (nat.tax === 'high' ? 1.35 : (nat.tax === 'low' ? 0.8 : 1.0));
+        taxMult *= sizeScale;
+        const units = game.armies.filter(a => a.nationId === nat.id).reduce((s, a) => s + a.count, 0);
+        const wageBase = nat.wage === 'high' ? 4.5 : (nat.wage === 'low' ? 1.2 : 2.5);
+        const wageCost = Math.round(units * wageBase * (1 + Math.log10(units + 1) * 0.35));
+        const upkeep = units * 2;
         const gross = Math.max(0, ecoSum * taxMult * (1 + 0.05 * Math.max(0, (Number(nat.tech) || 20) - 20))) + (Number(nat.extraIncome) || 0) / 4;
         const over = getOverlord(nat.id);
-        const tribute = over && game.nations[over] ? Math.round(gross * 0.25) : 0; // vasal geliri: %25 lorda
+        const tribute = over && game.nations[over] ? Math.round(gross * 0.25) : 0;
         if (tribute) game.nations[over].gold = Number(game.nations[over].gold || 0) + tribute;
-        nat.gold = Number(nat.gold || 0) + gross - tribute - wageCost - upkeep; // borca girebilir
+        nat.gold = Number(nat.gold || 0) + gross - tribute - wageCost - upkeep;
         if (nat.gold < 0) { nat.debtWeeks = (nat.debtWeeks || 0) + 1; if (nat.debtWeeks === 1) announce(`💸 ${nat.name} hazinesi iflas etti: borç ${Math.round(-nat.gold)}💰, ordu morali düşüyor!`); } else nat.debtWeeks = 0;
         nat.sci = (nat.sci || 0) + sciSum;
         nat.dp = Math.min(100, (nat.dp || 0) + 4);
         if (game.moon && game.moon.owner === nat.id) { nat.gold += 400; nat.sci = (nat.sci || 0) + 60; }
         nat.mp = (nat.mp || 0) + myRegs.length * 25;
+        // Mutluluk: vergi etkisi
+        let h = Number(nat.happiness);
+        if (!Number.isFinite(h)) h = 55;
+        if (nat.taxLocked) h = Math.min(h, 8);
+        else if (nat.tax === 'low') h += 15;
+        else if (nat.tax === 'high') h -= 10;
+        else h += 5;
+        if (nat.gold < 0) h -= 4;
+        if (nat.wage === 'high') h += 2;
+        if (nat.wage === 'low') h -= 2;
+        nat.happiness = Math.max(0, Math.min(100, h));
+        if (nat.happiness < 10 && !nat.rebelSpawned && myRegs.length >= 2) {
+          trySpawnRebellion(nat);
+        }
       });
       game.armies.forEach(a => {
         if (a.inBattle) return;
@@ -1870,12 +1894,25 @@
   }
 
   function weeklyNet(nat) {
-    const gross = n => game.regions.filter(r => r.owner === n.id).reduce((s, r) => s + r.ecoLvl * 45, 0) * (n.tax === 'high' ? 1.35 : (n.tax === 'low' ? 0.8 : 1)) * (1 + 0.05 * Math.max(0, (Number(n.tech) || 20) - 20));
-    const wage = nat.wage === 'high' ? 60 : (nat.wage === 'low' ? 10 : 30);
-    const upk = game.armies.filter(a => a.nationId === nat.id).reduce((s, a) => s + a.count, 0) * 2;
-    let net = gross(nat) - wage - upk;
-    if (getOverlord(nat.id)) net -= gross(nat) * 0.25;
-    if (game.vassals[nat.id]) game.vassals[nat.id].forEach(v => { if (game.nations[v]) net += gross(game.nations[v]) * 0.25; });
+    const myRegs = game.regions.filter(r => r.owner === nat.id && !r.sea);
+    const ecoSum = myRegs.reduce((s, r) => s + r.ecoLvl * 45, 0);
+    const pop = Math.max(1, Number(nat.population) || 1);
+    const sizeScale = Math.min(2.2, Math.max(0.55, Math.sqrt((ecoSum + 40) * pop) / 45));
+    let taxMult = nat.taxLocked ? 0 : (nat.tax === 'high' ? 1.35 : (nat.tax === 'low' ? 0.8 : 1));
+    taxMult *= sizeScale;
+    const grossVal = ecoSum * taxMult * (1 + 0.05 * Math.max(0, (Number(nat.tech) || 20) - 20));
+    const units = game.armies.filter(a => a.nationId === nat.id).reduce((s, a) => s + a.count, 0);
+    const wageBase = nat.wage === 'high' ? 4.5 : (nat.wage === 'low' ? 1.2 : 2.5);
+    const wage = Math.round(units * wageBase * (1 + Math.log10(units + 1) * 0.35));
+    const upk = units * 2;
+    let net = grossVal - wage - upk;
+    if (getOverlord(nat.id)) net -= grossVal * 0.25;
+    if (game.vassals[nat.id]) game.vassals[nat.id].forEach(v => {
+      if (!game.nations[v]) return;
+      const vr = game.regions.filter(r => r.owner === v && !r.sea);
+      const ve = vr.reduce((s, r) => s + r.ecoLvl * 45, 0);
+      net += ve * 0.25;
+    });
     return Math.round(net);
   }
   function updateTopHUD() {
@@ -3105,7 +3142,7 @@
         <div class="pt-2 space-y-1.5"><div class="text-slate-300 font-semibold">Müzik kaynağı</div><div class="grid grid-cols-2 gap-2"><button id="music-src-default" class="py-1.5 rounded-lg font-bold text-white bg-slate-700">Default</button><button id="music-src-link" class="py-1.5 rounded-lg font-bold text-white bg-slate-700">Link ekle</button></div><div id="music-link-box" class="hidden flex gap-1.5"><input id="music-link-input" type="text" placeholder="youtube.com/watch?v=..." class="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white"><button id="music-link-apply" class="px-3 rounded bg-emerald-600 text-white font-bold">Uygula</button></div></div>
       </div>
       <div class="border-t border-slate-700 pt-3"><div class="flex justify-between items-center mb-2"><span class="font-bold text-slate-200">🌍 Küre modu (açıkken dünya hep top gibi görünür, sürükleyerek döner)</span><button id="globe-toggle" class="px-3 py-1 rounded-lg font-bold text-white bg-slate-600">Kapalı</button></div></div>
-      <div class="border-t border-slate-700 pt-3"><div class="flex justify-between items-center mb-1"><span class="font-bold text-slate-200">🗺️ Ordu gizleme eşiği</span><b id="army-hide-val" class="text-amber-300">0.50</b></div><input id="army-hide-k" type="range" min="0" max="3" step="0.05" class="w-full" style="accent-color:#f59e0b"><div class="text-[10px] text-slate-500 mt-1">Haritayı bu zoom değerinin altına uzaklaştırınca ordular ve savaş rozetleri gizlenir. 0 = hiç gizleme; büyüdükçe ordular daha erken kaybolur.</div></div>
+      <div class="border-t border-slate-700 pt-3"><div class="flex justify-between items-center mb-1"><span class="font-bold text-slate-200">🗺️ Ordu gizleme eşiği</span><b id="army-hide-val" class="text-amber-300">0.50</b></div><input id="army-hide-k" type="range" min="0" max="3" step="0.05" class="w-full" style="accent-color:#f59e0b"><div class="text-[10px] text-slate-500 mt-1">Bu eşiğin altında: ordular gizlenir, ülke isimleri görünür. Üstünde: ordular görünür, isimler kaybolur. 0 = isimler hep kapalı / ordular hep açık.</div></div>
       <div class="border-t border-slate-700 pt-3"><button id="profile-reset" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold">🗑️ Kayıtlı profili sil</button></div>
     </div>
   </div></div>
@@ -3182,11 +3219,12 @@
     if (settings.musicUrl && !$id('music-link-input').value) $id('music-link-input').value = settings.musicUrl;
   }
   const SKEY = 'msz_settings';
-  const settings = { musicOn: true, vol: 40, gfx: 'normal', armyHideK: 0.5, globe: false };
+  const settings = { musicOn: true, vol: 40, gfx: 'normal', armyHideK: 0.5, globe: false, mapFlip: false };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (_) {}
   settings.vol = Math.max(0, Math.min(100, Number(settings.vol) || 0)); settings.musicOn = !!settings.musicOn;
   if (!['low', 'normal', 'high'].includes(settings.gfx)) settings.gfx = 'normal';
   settings.globe = !!settings.globe;
+  settings.mapFlip = !!settings.mapFlip;
   settings.armyHideK = Number.isFinite(Number(settings.armyHideK)) ? Math.max(0, Math.min(3, Number(settings.armyHideK))) : 0.5;
   const music = new Audio('music.mp3'); music.loop = true; let musicErr = false;
   music.addEventListener('error', () => { musicErr = true; syncSettingsUI(); });
@@ -3211,14 +3249,14 @@
       b.className = 'gfx-btn py-2 rounded-lg border font-bold text-white ' + (on ? 'border-amber-400 bg-amber-500/25 text-amber-200' : 'border-slate-700 bg-slate-800 hover:bg-slate-700');
     });
     const note = $id('gfx-note');
-    if (note) note.textContent = settings.gfx === 'low' ? 'Düşük: animasyon/blur kapalı, patates PC.' : (settings.gfx === 'high' ? 'Yüksek: animasyon + blur + gölgeler açık.' : 'Normal: dengeli performans.');
+    if (note) note.textContent = settings.gfx === 'low' ? 'Düşük: animasyon/blur kapalı, ülke isimleri yok.' : (settings.gfx === 'high' ? 'Yüksek: animasyon + blur + gölgeler. İsimler normal ile aynı.' : 'Normal: dengeli; ülke isimleri açık.');
   }
   $id('music-toggle').onclick = () => { settings.musicOn = !settings.musicOn; saveSettings(); syncSettingsUI(); applyMusic(); };
   $id('music-vol').oninput = e => { settings.vol = Number(e.target.value); saveSettings(); syncSettingsUI(); applyMusic(); };
   $id('globe-toggle').onclick = () => { settings.globe = !settings.globe; saveSettings(); syncSettingsUI(); setProjectionMode(!!settings.globe); };
-  $id('army-hide-k').oninput = e => { settings.armyHideK = Number(e.target.value); saveSettings(); syncSettingsUI(); renderArmiesAndBattles(); };
+  $id('army-hide-k').oninput = e => { settings.armyHideK = Number(e.target.value); saveSettings(); syncSettingsUI(); renderArmiesAndBattles(); try { renderNationLabels(); } catch (_) {} };
   document.querySelectorAll('.gfx-btn').forEach(b => {
-    b.onclick = () => { settings.gfx = b.dataset.gfx; saveSettings(); applyGfx(); syncSettingsUI(); toast('🖥️ Grafik: ' + (settings.gfx === 'low' ? 'Düşük' : settings.gfx === 'high' ? 'Yüksek' : 'Normal')); };
+    b.onclick = () => { settings.gfx = b.dataset.gfx; saveSettings(); applyGfx(); syncSettingsUI(); try { renderNationLabels(); } catch (_) {} toast('🖥️ Grafik: ' + (settings.gfx === 'low' ? 'Düşük' : settings.gfx === 'high' ? 'Yüksek' : 'Normal')); };
   });
   const openSettings = () => { syncSettingsUI(); $id('settings-modal').classList.remove('hidden'); };
   $id('btn-settings').onclick = openSettings; $id('btn-settings-lobby').onclick = openSettings;
@@ -3864,17 +3902,15 @@
       + custom.map(s => `<option value="${esc17(s.id)}">${esc17(s.label)}</option>`).join('');
   }
 
-  // ---- Lobi sekmesi: Editör ----
-  $id('tab-single').parentElement.className = 'grid grid-cols-3 gap-2 mb-4';
-  $id('tab-multi').insertAdjacentHTML('afterend', '<button id="tab-editor" class="py-2 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 text-slate-200">🛠️ Editör</button>');
-  $id('multi-panel').insertAdjacentHTML('afterend', `<div id="editor-lobby" class="hidden space-y-2 mb-4">
+  // ---- Lobi sekmesi: Editör (v2.9: sekme HTML'de; sadece panel) ----
+  if (!$id('editor-lobby')) {
+    $id('multi-panel').insertAdjacentHTML('afterend', `<div id="editor-lobby" class="hidden space-y-2 mb-4">
     <div class="text-xs text-slate-400">Senaryo düzenle veya kopyala. Yerleşik senaryolar doğrudan düzenlenemez; kopyasını düzenlersin.</div>
     <div id="ed-scenario-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
     <div class="grid grid-cols-2 gap-2"><button id="ed-new-blank" class="py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm">＋ Yeni Senaryo</button><button id="ed-open-civs" class="py-2 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white font-bold text-sm">🏛️ Medeniyetler</button></div>
   </div>`);
-  $id('tab-editor').onclick = () => { setLobbyTab('none'); $id('editor-lobby').classList.remove('hidden'); renderEditorList(); };
-  $id('tab-single').addEventListener('click', () => $id('editor-lobby').classList.add('hidden'));
-  $id('tab-multi').addEventListener('click', () => $id('editor-lobby').classList.add('hidden'));
+  }
+  if ($id('lobby-tabs')) $id('lobby-tabs').className = 'grid grid-cols-4 gap-1.5 mb-3';
 
   function renderEditorList() {
     const box = $id('ed-scenario-list'); if (!box) return;
@@ -4426,4 +4462,369 @@
     t.className = 'w-full py-2 rounded-lg font-bold text-white ' + (MM.drawing ? 'bg-rose-700 hover:bg-rose-600' : 'bg-emerald-600 hover:bg-emerald-500');
     $id('mm-info').textContent = `${MM.regions.length} eyalet • ` + (MM.drawing ? `çizim açık, ${MM.pts.length} köşe` : 'çizim kapalı');
   }
+
+  // ===================== v2.9: mutluluk / isyan / etiket / topluluk =====================
+  function trySpawnRebellion(nat) {
+    if (!nat || nat.rebelSpawned || nat.rebelOf) return;
+    const regs = game.regions.filter(r => r.owner === nat.id && !r.sea);
+    if (regs.length < 2) return;
+    nat.rebelSpawned = true;
+    const rid = 'REB_' + nat.id;
+    const half = Math.max(1, Math.floor(regs.length / 2));
+    // deterministik yarı: centroid boylama göre
+    const sorted = regs.slice().sort((a, b) => (a.centroid?.[0] || 0) - (b.centroid?.[0] || 0));
+    const take = sorted.slice(0, half);
+    const name = (nat.name || 'Ülke') + ' Halk İsyanı';
+    game.nations[rid] = {
+      id: rid, name, flag: '✊', flagSvg: '', color: '#7f1d1d',
+      population: Math.max(1, Math.round((nat.population || 1) * 0.45)),
+      tech: Math.max(15, (nat.tech || 20) - 5), gold: Math.round((nat.gold || 0) * 0.2),
+      sci: 0, dp: 20, mp: 80, tax: 'low', wage: 'med', happiness: 40,
+      rebelOf: nat.id, taxLocked: false
+    };
+    take.forEach(r => { r.owner = rid; r.coreOwner = rid; });
+    // isyancı ordular
+    const centers = take.filter(r => r.isCenter);
+    const bases = centers.length ? centers : take.slice(0, 2);
+    bases.forEach((r, i) => spawnArmy(rid, r.id, 4, 'A_reb_' + nat.id + '_' + i));
+    if (!areAtWar(rid, nat.id)) game.wars.push({ id: 'W_' + rid + '_' + nat.id, attacker: rid, defender: nat.id, score: 0 });
+    setRelation(rid, nat.id, -80);
+    announce(`🔥 ${nat.name} içinde isyan! "${name}" toprakların yarısını aldı ve savaş açtı.`);
+    showHeadline(nat.id, `🔥 ${nat.name}: halk isyanı patladı!`, true);
+    renderMap(); updateActiveWarsHUD();
+  }
+  function checkRebelVictory() {
+    Object.values(game.nations).forEach(reb => {
+      if (!reb.rebelOf) return;
+      const parent = game.nations[reb.rebelOf];
+      if (!parent) return;
+      const parentRegs = game.regions.filter(r => r.owner === parent.id && !r.sea);
+      if (parentRegs.length === 0 && !parent.taxLocked) {
+        parent.taxLocked = true;
+        parent.tax = 'low';
+        parent.happiness = Math.min(parent.happiness || 0, 5);
+        announce(`✊ İsyan zaferi: ${parent.name} yönetiminde vergi kilitlendi (gelir 0).`);
+        showHeadline(parent.id, `✊ ${parent.name}: isyancılar kazandı, vergi toplama engellendi.`, true);
+      }
+    });
+  }
+  // savaş/işgal sonrası isyan zafer kontrolü — gameTick sonuna bağla
+  const _origGameTickEnd = typeof gameTick === 'function' ? null : null;
+
+  function renderNationLabels() {
+    if (!labelsLayer) return;
+    const k = game._zk || 1;
+    const gfx = settings.gfx || 'normal';
+    // Düşük grafik / harita ters: isim yok. Ordu eşiği ile senkron.
+    const show = !settings.mapFlip && gfx !== 'low' && k < (Number(settings.armyHideK) || 0.5);
+    if (!show) {
+      labelsLayer.selectAll('g.nat-label').remove();
+      return;
+    }
+    const byOwner = new Map();
+    game.regions.forEach(r => {
+      if (r.sea || !r.owner || r.owner === 'SEA' || r.owner === 'BARREN' || r.owner === 'EMPTY') return;
+      if (!game.nations[r.owner]) return;
+      if (!byOwner.has(r.owner)) byOwner.set(r.owner, []);
+      byOwner.get(r.owner).push(r);
+    });
+    const data = [];
+    byOwner.forEach((regs, nid) => {
+      const nat = game.nations[nid];
+      if (!nat || nat.rebelOf) return;
+      let area = 0;
+      regs.forEach(r => { try { area += Math.abs(d3.geoArea(r.feature) || 0); } catch (_) {} });
+      // Başkent (isCenter) — yoksa CAPITALS, yoksa ilk eyalet
+      let cap = regs.find(r => r.isCenter);
+      if (!cap && typeof CAPITALS !== 'undefined' && CAPITALS[nid]) {
+        const [clng, clat] = CAPITALS[nid];
+        let best = null, bd = Infinity;
+        regs.forEach(r => {
+          if (!Array.isArray(r.centroid)) return;
+          const d = (r.centroid[0] - clng) ** 2 + (r.centroid[1] - clat) ** 2;
+          if (d < bd) { bd = d; best = r; }
+        });
+        cap = best;
+      }
+      if (!cap) cap = regs[0];
+      let cen = Array.isArray(cap.centroid) ? cap.centroid.slice() : null;
+      if ((!cen || !Number.isFinite(cen[0])) && typeof CAPITALS !== 'undefined' && CAPITALS[nid]) cen = CAPITALS[nid].slice();
+      if (!cen || !Number.isFinite(cen[0])) return;
+      if (area < 0.00015 && regs.length < 2) return;
+      data.push({ id: nid, name: nat.name, centroid: cen, area: area || 0.001 });
+    });
+    data.sort((a, b) => b.area - a.area);
+
+    const invK = 1 / Math.max(0.25, k);
+    const g = labelsLayer.selectAll('g.nat-label').data(data, d => d.id);
+    g.exit().remove();
+    const ent = g.enter().append('g').attr('class', 'nat-label');
+    ent.append('text').attr('class', 'nat-label-txt').attr('text-anchor', 'middle').attr('dominant-baseline', 'auto');
+
+    // Başkentin biraz üstünde (ekran koordinatında yukarı)
+    const yOff = 8 * invK * 0.35;
+    labelsLayer.selectAll('g.nat-label').each(function(d) {
+      const pt = projection(d.centroid);
+      if (!pt || !Number.isFinite(pt[0])) { d3.select(this).attr('display', 'none'); return; }
+      d3.select(this).attr('display', null).attr('transform', `translate(${pt[0]},${pt[1] - yOff})`);
+      const base = 6 + Math.sqrt(Math.max(d.area, 0.0003)) * 50;
+      const fs = Math.max(5.5, Math.min(11, base * invK * 0.5));
+      d3.select(this).select('text.nat-label-txt')
+        .text(d.name)
+        .attr('font-size', fs + 'px')
+        .attr('font-weight', 700)
+        .attr('fill', '#f8fafc')
+        .attr('stroke', 'rgba(15,23,42,0.88)')
+        .attr('stroke-width', 2.4 * invK * 0.35)
+        .attr('paint-order', 'stroke')
+        .attr('opacity', 0.95);
+    });
+  }
+
+  // map flip — isimler ters modda kapalı (renderNationLabels)
+  function applyMapFlip() {
+    try {
+      const el = document.getElementById('map-container');
+      if (!el) return;
+      el.style.transform = settings.mapFlip ? 'scaleY(-1)' : '';
+      if (labelsLayer) labelsLayer.attr('transform', null);
+      renderNationLabels();
+    } catch (_) {}
+  }
+
+  // net status
+  function updateNetStatus() {
+    const el = document.getElementById('net-status-badge');
+    if (!el) return;
+    const on = typeof navigator !== 'undefined' && navigator.onLine;
+    el.textContent = on ? 'Çevrimiçi' : 'Çevrimdışı';
+    el.className = 'shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border ' +
+      (on ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border-rose-500/30');
+  }
+  window.addEventListener('online', updateNetStatus);
+  window.addEventListener('offline', updateNetStatus);
+  updateNetStatus();
+
+  // playtime + community
+  const COMM_KEY = 'msz_community_v1';
+  const DM_KEY = 'msz_dms_v1';
+  function loadComm() {
+    try { return JSON.parse(localStorage.getItem(COMM_KEY) || '{}'); } catch (_) { return {}; }
+  }
+  function saveComm(db) { try { localStorage.setItem(COMM_KEY, JSON.stringify(db)); } catch (_) {} }
+  function loadDMs() {
+    try { return JSON.parse(localStorage.getItem(DM_KEY) || '{}'); } catch (_) { return {}; }
+  }
+  function saveDMs(db) { try { localStorage.setItem(DM_KEY, JSON.stringify(db)); } catch (_) {} }
+  function trackPlaytime() {
+    const db = loadComm();
+    const id = profile.id;
+    const row = db[id] || { id, name: profile.name, color: profile.color, avatar: profile.avatar, hours: 0, last: 0 };
+    row.name = profile.name; row.color = profile.color; row.avatar = profile.avatar;
+    row.hours = (Number(row.hours) || 0) + (1 / 60); // her dakika +1 dk
+    row.last = Date.now();
+    db[id] = row;
+    // odadaki diğer oyuncuları da kaydet
+    Object.values(game.players || {}).forEach(p => {
+      if (!p || !p.id) return;
+      const r = db[p.id] || { id: p.id, name: p.name, color: p.color, avatar: p.avatar, hours: 0, last: 0 };
+      r.name = p.name || r.name; r.color = p.color || r.color; r.avatar = p.avatar || r.avatar;
+      r.last = Date.now();
+      db[p.id] = r;
+    });
+    saveComm(db);
+  }
+  setInterval(trackPlaytime, 60000);
+  setTimeout(trackPlaytime, 2000);
+
+  let dmTargetId = null;
+  function fmtHours(h) {
+    const n = Number(h) || 0;
+    if (n < 1) return Math.round(n * 60) + ' dk';
+    return n.toFixed(n >= 10 ? 0 : 1) + ' sa';
+  }
+  function renderCommunityList() {
+    const box = document.getElementById('community-list');
+    if (!box) return;
+    const db = loadComm();
+    const list = Object.values(db).sort((a, b) => (Number(b.hours) || 0) - (Number(a.hours) || 0));
+    if (!list.length) {
+      box.innerHTML = '<div class="text-slate-500 px-1 py-2">Henüz kayıt yok. Oynadıkça burada görüneceksin.</div>';
+      return;
+    }
+    box.innerHTML = list.map((p, i) => {
+      const av = (p.avatar && String(p.avatar).startsWith('data:image/')) ? p.avatar : defaultAvatar;
+      const me = p.id === profile.id ? ' (sen)' : '';
+      return `<button data-comm="${esc17(p.id)}" class="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-left">
+        <span class="text-slate-500 w-5 text-right shrink-0">${i + 1}</span>
+        <img src="${av}" class="w-7 h-7 rounded-full object-cover border border-slate-600 shrink-0" />
+        <span class="flex-1 min-w-0"><span class="font-bold truncate block" style="color:${/^#[0-9a-f]{6}$/i.test(p.color||'')?p.color:'#e2e8f0'}">${esc17(p.name || 'Oyuncu')}${me}</span>
+        <span class="text-[10px] text-slate-400">${fmtHours(p.hours)}</span></span>
+        <span class="text-[10px] text-sky-400 shrink-0">DM</span>
+      </button>`;
+    }).join('');
+  }
+  function openDm(targetId) {
+    dmTargetId = targetId;
+    const db = loadComm();
+    const t = db[targetId];
+    document.getElementById('comm-tab-dm').click();
+    document.getElementById('dm-with').textContent = t ? ('💬 ' + (t.name || 'Oyuncu')) : '💬 Mesaj';
+    renderDmMessages();
+    renderDmThreads();
+  }
+  function dmThreadKey(a, b) { return [a, b].sort().join('__'); }
+  function renderDmThreads() {
+    const box = document.getElementById('dm-thread-list');
+    if (!box) return;
+    const dms = loadDMs();
+    const threads = Object.keys(dms).filter(k => k.includes(profile.id));
+    const db = loadComm();
+    box.innerHTML = threads.map(k => {
+      const other = k.split('__').find(x => x !== profile.id) || k;
+      const name = (db[other] && db[other].name) || other.slice(0, 8);
+      const msgs = dms[k] || [];
+      const last = msgs[msgs.length - 1];
+      return `<button data-thread="${esc17(other)}" class="w-full text-left px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700"><b class="text-slate-200">${esc17(name)}</b> <span class="text-[10px] text-slate-500">${last ? esc17(String(last.text || '').slice(0, 40)) : ''}</span></button>`;
+    }).join('') || '<div class="text-slate-500 text-[11px]">Henüz mesaj yok.</div>';
+  }
+  function renderDmMessages() {
+    const box = document.getElementById('dm-messages');
+    if (!box || !dmTargetId) { if (box) box.innerHTML = ''; return; }
+    const key = dmThreadKey(profile.id, dmTargetId);
+    const msgs = (loadDMs()[key] || []).slice(-40);
+    box.innerHTML = msgs.map(m => {
+      const mine = m.from === profile.id;
+      return `<div class="${mine ? 'text-right' : 'text-left'}"><span class="inline-block px-2 py-1 rounded-lg ${mine ? 'bg-sky-800 text-sky-50' : 'bg-slate-700 text-slate-100'}">${esc17(m.text || '')}</span></div>`;
+    }).join('') || '<div class="text-slate-500">Mesaj yok — ilk mesajı sen yaz.</div>';
+    box.scrollTop = box.scrollHeight;
+  }
+  function sendDm(text) {
+    text = String(text || '').trim().slice(0, 280);
+    if (!text || !dmTargetId) return;
+    const key = dmThreadKey(profile.id, dmTargetId);
+    const dms = loadDMs();
+    dms[key] = dms[key] || [];
+    dms[key].push({ from: profile.id, to: dmTargetId, text, t: Date.now() });
+    saveDMs(dms);
+    // MQTT varsa genel lobby kanalına da dene
+    try {
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish('msz_world_lobby_1939/dm', JSON.stringify({ from: profile.id, to: dmTargetId, text, t: Date.now(), name: profile.name }));
+      }
+    } catch (_) {}
+    renderDmMessages();
+    renderDmThreads();
+  }
+
+  // lobby tabs fix for editor + community
+  (function setupV29Lobby() {
+    const tabCls = on => 'py-2 rounded-xl font-bold text-[11px] sm:text-sm leading-tight transition ' + (on ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700 text-slate-200');
+    function hideAllLobbyPanels() {
+      ['single-panel', 'multi-panel', 'editor-lobby', 'community-panel'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.classList.add('hidden');
+      });
+      ['tab-single', 'tab-multi', 'tab-editor', 'tab-community'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.className = tabCls(false);
+      });
+    }
+    function setTab(tab) {
+      hideAllLobbyPanels();
+      if (tab === 'single') { $id('single-panel').classList.remove('hidden'); $id('tab-single').className = tabCls(true); }
+      if (tab === 'multi') { $id('multi-panel').classList.remove('hidden'); $id('tab-multi').className = tabCls(true); startLobbyBrowser(); renderServerList(); }
+      if (tab === 'editor') { const e = $id('editor-lobby'); if (e) e.classList.remove('hidden'); if ($id('tab-editor')) $id('tab-editor').className = tabCls(true); if (typeof renderEditorList === 'function') renderEditorList(); }
+      if (tab === 'community') { $id('community-panel').classList.remove('hidden'); $id('tab-community').className = tabCls(true); renderCommunityList(); renderDmThreads(); }
+    }
+    // override previous handlers
+    if ($id('tab-single')) $id('tab-single').onclick = () => setTab('single');
+    if ($id('tab-multi')) $id('tab-multi').onclick = () => setTab('multi');
+    if ($id('tab-editor')) $id('tab-editor').onclick = () => setTab('editor');
+    if ($id('tab-community')) $id('tab-community').onclick = () => setTab('community');
+    // remove duplicate tab-editor injection effect if grid was forced to 3
+    const tabs = $id('lobby-tabs');
+    if (tabs) tabs.className = 'grid grid-cols-4 gap-1.5 mb-3';
+    // avoid double editor buttons from older injection
+    const eds = document.querySelectorAll('#tab-editor');
+    if (eds.length > 1) { for (let i = 1; i < eds.length; i++) eds[i].remove(); }
+
+    $id('comm-tab-players') && ($id('comm-tab-players').onclick = () => {
+      $id('comm-players-view').classList.remove('hidden');
+      $id('comm-dm-view').classList.add('hidden');
+      $id('comm-tab-players').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/40';
+      $id('comm-tab-dm').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700';
+      renderCommunityList();
+    });
+    $id('comm-tab-dm') && ($id('comm-tab-dm').onclick = () => {
+      $id('comm-players-view').classList.add('hidden');
+      $id('comm-dm-view').classList.remove('hidden');
+      $id('comm-tab-dm').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/40';
+      $id('comm-tab-players').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700';
+      renderDmThreads(); renderDmMessages();
+    });
+    $id('community-list') && $id('community-list').addEventListener('click', e => {
+      const b = e.target.closest('[data-comm]'); if (!b) return;
+      openDm(b.dataset.comm);
+    });
+    $id('dm-thread-list') && $id('dm-thread-list').addEventListener('click', e => {
+      const b = e.target.closest('[data-thread]'); if (!b) return;
+      openDm(b.dataset.thread);
+    });
+    $id('dm-form') && ($id('dm-form').onsubmit = e => {
+      e.preventDefault();
+      const inp = $id('dm-input');
+      sendDm(inp.value);
+      inp.value = '';
+    });
+  })();
+
+  // settings: map flip toggle UI
+  (function setupMapFlipSetting() {
+    const host = $id('globe-toggle') && $id('globe-toggle').parentElement;
+    if (host && !$id('mapflip-toggle')) {
+      const row = document.createElement('div');
+      row.className = 'border-t border-slate-700 pt-3 mt-2';
+      row.innerHTML = `<div class="flex justify-between items-center mb-2"><span class="font-bold text-slate-200">🔃 Haritayı ters çevir</span><button id="mapflip-toggle" class="px-3 py-1 rounded-lg font-bold text-white bg-slate-600">Kapalı</button></div>`;
+      host.parentElement.appendChild(row);
+      $id('mapflip-toggle').onclick = () => {
+        settings.mapFlip = !settings.mapFlip;
+        saveSettings();
+        applyMapFlip();
+        syncSettingsUI();
+      };
+    }
+    const prevSync = syncSettingsUI;
+    syncSettingsUI = function() {
+      prevSync();
+      if ($id('mapflip-toggle')) {
+        $id('mapflip-toggle').textContent = settings.mapFlip ? 'Açık' : 'Kapalı';
+        $id('mapflip-toggle').className = 'px-3 py-1 rounded-lg font-bold text-white ' + (settings.mapFlip ? 'bg-emerald-600' : 'bg-slate-600');
+      }
+    };
+    applyMapFlip();
+  })();
+
+  // hook renderMap to draw labels
+  const _renderMap = renderMap;
+  renderMap = function() {
+    _renderMap();
+    try { renderNationLabels(); } catch (_) {}
+  };
+  // zoom already calls renderArmies; also refresh labels on zoom
+  const _zoomOn = zoom.on('zoom');
+  // safer: periodic light refresh when zoom changes
+  let _lastZk = 1;
+  setInterval(() => {
+    if (Math.abs((game._zk || 1) - _lastZk) > 0.02) {
+      _lastZk = game._zk || 1;
+      try { renderNationLabels(); } catch (_) {}
+    }
+  }, 200);
+
+  // check rebel victory weekly via monkey-patch after income loop — call in interval
+  setInterval(() => { try { if (game.started) checkRebelVictory(); } catch (_) {} }, 4000);
+
+  KB.push([['v2.9', 'mutluluk', 'isyan', 'vergi', 'maas', 'maaş', 'ters', 'etiket', 'ülke ismi', 'topluluk', 'dm', 'mesaj'],
+    `🆕 v2.9: • Vergi mutluluğu etkiler (düşük +15, orta +5, yüksek -10). Mutluluk %10 altına inince halk isyanı çıkar, yarım toprak alır ve savaşır; kazanırsa vergi kilitlenir (0). • Vergi ekonomisi nüfus+ekonomi ölçekli; ordu maaşı birlik sayısına göre. • Ayarlar: haritayı ters çevir. • Uzaklaşınca ülke isimleri. • Lobi: Çevrimiçi/Çevrimdışı + Topluluk (süre sıralı oyuncular, DM).`]);
+
+
 })();
