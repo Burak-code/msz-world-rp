@@ -291,3 +291,16 @@ html.gfx-high .army-badge:hover rect.badge-bg {
 html.gfx-high #cmd-dock {
   box-shadow: 0 14px 40px rgba(2,6,23,.65), inset 0 1px 0 rgba(255,255,255,.06) !important;
 }
+
+/* v2.9: ülke isimleri (uzak zoom) + lobi */
+.nat-label, .nat-label-txt, .nat-label-bg {
+  pointer-events: none;
+}
+.nat-label-txt {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  text-rendering: optimizeLegibility;
+}
+#lobby-tabs button { min-height: 2.5rem; }
+#net-status-badge { white-space: nowrap; }
+#community-list button img { background: #1e293b; }
