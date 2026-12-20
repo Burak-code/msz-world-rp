@@ -4,7 +4,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🪖</text></svg>" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MSZ: World RP 1939 v2.8</title>
+  <title>MSZ: World RP 1939 v2.9</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <script src="https://unpkg.com/topojson-client@3"></script>
@@ -26,15 +26,15 @@
   <div id="selection-box"></div>
 
   <!-- AÇILIŞ & PROFİL EKRANI -->
-  <div id="lobby-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-    <div class="glass w-full max-w-xl rounded-2xl p-6 shadow-2xl border border-slate-700/80">
-      <div class="flex items-center justify-between border-b border-slate-700/70 pb-4 mb-5">
-        <div>
-          <span class="text-xs font-bold tracking-widest text-amber-400 uppercase">MSZ Grand Strategy • 1939</span>
-          <h1 class="text-2xl font-extrabold text-white tracking-tight">Dünya RP & Strateji</h1>
-          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v2.8</p>
+  <div id="lobby-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4">
+    <div class="glass w-full max-w-2xl rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-700/80 max-h-[96vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-700/70 pb-3 mb-4 gap-3">
+        <div class="min-w-0">
+          <span class="text-[10px] font-bold tracking-widest text-amber-400 uppercase">MSZ Grand Strategy</span>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight truncate">Dünya RP & Strateji</h1>
+          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v2.9</p>
         </div>
-        <span class="px-2.5 py-1 rounded-full text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MQTT Multiplayer</span>
+        <span id="net-status-badge" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-700/80 text-slate-300 border border-slate-600">…</span>
       </div>
 
       <!-- Profil Ayarları -->
@@ -59,9 +59,11 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2 mb-4">
-        <button id="tab-single" class="py-2 rounded-xl font-bold text-sm">🧑‍✈️ Tek Oyuncu</button>
-        <button id="tab-multi" class="py-2 rounded-xl font-bold text-sm">🌐 Çok Oyunculu</button>
+      <div class="grid grid-cols-4 gap-1.5 mb-3" id="lobby-tabs">
+        <button id="tab-single" class="py-2 rounded-xl font-bold text-[11px] sm:text-sm leading-tight">🧑‍✈️ Tek</button>
+        <button id="tab-multi" class="py-2 rounded-xl font-bold text-[11px] sm:text-sm leading-tight">🌐 Çoklu</button>
+        <button id="tab-editor" class="py-2 rounded-xl font-bold text-[11px] sm:text-sm leading-tight">🛠️ Editör</button>
+        <button id="tab-community" class="py-2 rounded-xl font-bold text-[11px] sm:text-sm leading-tight">👥 Topluluk</button>
       </div>
 
       <div id="single-panel" class="hidden space-y-2 mb-4">
@@ -97,6 +99,28 @@
       </div>
       <div id="server-list" class="mt-3 space-y-1.5 max-h-40 overflow-y-auto text-xs"></div>
       </div>
+      <div id="community-panel" class="hidden mb-3">
+        <div class="flex gap-1.5 mb-2">
+          <button id="comm-tab-players" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/40">Oyuncular</button>
+          <button id="comm-tab-dm" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">Mesajlar</button>
+        </div>
+        <div id="comm-players-view">
+          <div class="text-[11px] text-slate-400 mb-1.5">Oynama süresine göre sıralı. Profile tıkla → DM.</div>
+          <div id="community-list" class="space-y-1 max-h-48 overflow-y-auto text-xs"></div>
+        </div>
+        <div id="comm-dm-view" class="hidden">
+          <div id="dm-thread-list" class="space-y-1 max-h-24 overflow-y-auto text-xs mb-2"></div>
+          <div id="dm-chat-box" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2">
+            <div id="dm-with" class="text-[11px] text-amber-300 font-bold mb-1">Bir oyuncu seç</div>
+            <div id="dm-messages" class="h-28 overflow-y-auto space-y-1.5 text-[11px] mb-2"></div>
+            <form id="dm-form" class="flex gap-1">
+              <input id="dm-input" type="text" maxlength="280" placeholder="Mesaj yaz..." class="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400" />
+              <button type="submit" class="px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs">Gönder</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
       <button id="btn-open-ai" class="w-full mt-3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm transition">🤖 Rehber AI'ya Sor — oyunu bana öğret</button>
       <div id="lobby-status" class="text-xs text-slate-400 mt-3 text-center">Oda kur / katıl → haritadan eyalet/ülke seç → Hazır ver.<br>Kontroller: Sol tık ordu/eyalet seç • Sağ tık hareket • Orta tuş sürükle çoklu seçim • Shift+tık ek<br>⌨️ Space: durdur/devam • M: hız 1x→5x (döngü)<br>📱 Mobil: dokun = seç • ordu üstüne basılı tut = çoklu seçim • Hareket modunda hedefe dokunle.</div>
     </div>
@@ -120,7 +144,7 @@
     </div>
 
 
-    <span class="hud-brand">MSZ World RP v2.8</span>
+    <span class="hud-brand">MSZ World RP v2.9</span>
     <div class="flex items-center gap-2">
       <div class="bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700 font-mono font-bold text-amber-300" id="hud-date">1 Eylül 1939</div>
       <div class="flex items-center bg-slate-900 rounded-lg border border-slate-700 overflow-hidden">
@@ -187,10 +211,11 @@
       <button id="btn-close-insp" class="text-slate-400 hover:text-white text-sm px-1">✕</button>
     </div>
 
-    <div id="insp-diplomacy-stats" class="hidden grid grid-cols-3 gap-1.5 mb-3">
+    <div id="insp-diplomacy-stats" class="hidden grid grid-cols-2 gap-1.5 mb-3">
       <div class="rounded-lg bg-slate-900/90 border border-slate-700 p-2"><div class="text-[10px] text-slate-400">Ekonomi</div><b id="insp-country-economy" class="text-amber-300">-</b></div>
       <div class="rounded-lg bg-slate-900/90 border border-slate-700 p-2"><div class="text-[10px] text-slate-400">Nüfus</div><b id="insp-country-population" class="text-sky-300">-</b></div>
       <div class="rounded-lg bg-slate-900/90 border border-slate-700 p-2"><div class="text-[10px] text-slate-400">Teknoloji</div><b id="insp-country-tech" class="text-emerald-300">20 / 100</b></div>
+      <div class="rounded-lg bg-slate-900/90 border border-slate-700 p-2"><div class="text-[10px] text-slate-400">Mutluluk</div><b id="insp-country-happiness" class="text-pink-300">50%</b></div>
     </div>
 
     <div id="insp-claim-box" class="hidden mb-3">
@@ -289,17 +314,17 @@
         <div>
           <label class="block font-bold text-slate-300 mb-1.5">Vergi Oranları</label>
           <div class="grid grid-cols-3 gap-2">
-            <button data-tax="low" class="tax-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Düşük<br><span class="text-[10px] text-emerald-400">Gelir -20% | Moral +</span></button>
-            <button data-tax="med" class="tax-btn py-2 rounded-lg border border-amber-400 bg-amber-500/20 font-bold">Orta<br><span class="text-[10px] text-slate-300">Dengeli</span></button>
-            <button data-tax="high" class="tax-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Yüksek<br><span class="text-[10px] text-rose-400">Gelir +35% | Moral -</span></button>
+            <button data-tax="low" class="tax-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Düşük<br><span class="text-[10px] text-emerald-400">Gelir -20% | Mutluluk +15</span></button>
+            <button data-tax="med" class="tax-btn py-2 rounded-lg border border-amber-400 bg-amber-500/20 font-bold">Orta<br><span class="text-[10px] text-slate-300">Gelir normal | Mutluluk +5</span></button>
+            <button data-tax="high" class="tax-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Yüksek<br><span class="text-[10px] text-rose-400">Gelir +35% | Mutluluk -10</span></button>
           </div>
         </div>
         <div>
           <label class="block font-bold text-slate-300 mb-1.5">Ordu Maaşları</label>
           <div class="grid grid-cols-3 gap-2">
-            <button data-wage="low" class="wage-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Düşük<br><span class="text-[10px] text-rose-400">Gider düşük</span></button>
-            <button data-wage="med" class="wage-btn py-2 rounded-lg border border-amber-400 bg-amber-500/20 font-bold">Orta<br><span class="text-[10px] text-slate-300">Gider orta</span></button>
-            <button data-wage="high" class="wage-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Yüksek<br><span class="text-[10px] text-emerald-400">Gider yüksek</span></button>
+            <button data-wage="low" class="wage-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Düşük<br><span class="text-[10px] text-rose-400">Birlik başına düşük</span></button>
+            <button data-wage="med" class="wage-btn py-2 rounded-lg border border-amber-400 bg-amber-500/20 font-bold">Orta<br><span class="text-[10px] text-slate-300">Birlik sayısına göre</span></button>
+            <button data-wage="high" class="wage-btn py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700">Yüksek<br><span class="text-[10px] text-emerald-400">Birlik başına yüksek</span></button>
           </div>
         </div>
       </div>
