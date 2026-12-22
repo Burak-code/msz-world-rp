@@ -304,3 +304,12 @@ html.gfx-high #cmd-dock {
 #lobby-tabs button { min-height: 2.5rem; }
 #net-status-badge { white-space: nowrap; }
 #community-list button img { background: #1e293b; }
+
+/* ===== v3.0: senaryo yükleme ekranı ===== */
+.scn-spin {
+  width: 56px; height: 56px; border-radius: 50%;
+  border: 4px solid rgba(148,163,184,.2); border-top-color: #d4a24c;
+  animation: scnspin 1s linear infinite;
+}
+@keyframes scnspin { to { transform: rotate(360deg); } }
+html.gfx-low .scn-spin { animation: scnspin 1s linear infinite !important; }
