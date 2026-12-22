@@ -4,7 +4,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🪖</text></svg>" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MSZ: World RP 1939 v2.9</title>
+  <title>MSZ: World RP 1939 v3.0</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <script src="https://unpkg.com/topojson-client@3"></script>
@@ -18,9 +18,19 @@
     <div style="margin-top:14px;font-weight:bold">Yükleniyor…</div>
   </div>
 
+  <!-- SENARYO YÜKLEME EKRANI (v3.0) -->
+  <div id="scn-loader" class="hidden fixed inset-0 z-[90] flex flex-col items-center justify-center bg-[#0b1120]/95 text-slate-200">
+    <div class="scn-spin"></div>
+    <div class="mt-5 text-sm font-bold tracking-wide" id="scn-loader-title">Senaryo yükleniyor…</div>
+    <div class="mt-1 text-[11px] text-slate-400" id="scn-loader-sub">Eyaletler hesaplanıyor (arka planda)</div>
+    <div class="mt-4 w-64 h-1.5 rounded bg-slate-800 overflow-hidden">
+      <div id="scn-loader-bar" class="h-full w-0 bg-gradient-to-r from-amber-500 to-teal-300 transition-all duration-300"></div>
+    </div>
+    <div id="scn-loader-pct" class="mt-2 text-[11px] text-slate-400 font-mono">0%</div>
+  </div>
+
   <!-- ÜST DİPLOMATİK UYARI BALONU -->
   <div id="diplo-alert-container" class="fixed left-3 bottom-3 z-50 flex flex-col justify-end gap-2 pointer-events-none w-72 max-w-[80vw]"></div>
-
 
   <!-- ORTA TUŞ SEÇİM KARESİ -->
   <div id="selection-box"></div>
@@ -32,12 +42,11 @@
         <div class="min-w-0">
           <span class="text-[10px] font-bold tracking-widest text-amber-400 uppercase">MSZ Grand Strategy</span>
           <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight truncate">Dünya RP & Strateji</h1>
-          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v2.9</p>
+          <p class="text-xs font-bold text-amber-400 mt-0.5">Sürüm v3.0</p>
         </div>
         <span id="net-status-badge" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-700/80 text-slate-300 border border-slate-600">…</span>
       </div>
 
-      <!-- Profil Ayarları -->
       <div class="bg-slate-900/80 rounded-xl p-4 mb-5 border border-slate-800">
         <div class="text-xs font-semibold text-slate-400 uppercase mb-3">Oyuncu Profili</div>
         <div class="flex items-center gap-4">
@@ -85,19 +94,18 @@
             <option value="private">Gizli (sadece kodla)</option>
           </select>
         </div>
-        <!-- Oda Bağlantısı -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <button id="btn-create-room" class="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20">
-          + Yeni Oda Kur (Host)
-        </button>
-        <div class="flex gap-2">
-          <input id="join-room-input" type="text" maxlength="6" placeholder="Oda Kodu" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-center font-mono uppercase tracking-widest text-white focus:outline-none focus:border-sky-400" />
-          <button id="btn-join-room" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm transition shrink-0">
-            Katıl
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button id="btn-create-room" class="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20">
+            + Yeni Oda Kur (Host)
           </button>
+          <div class="flex gap-2">
+            <input id="join-room-input" type="text" maxlength="6" placeholder="Oda Kodu" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-center font-mono uppercase tracking-widest text-white focus:outline-none focus:border-sky-400" />
+            <button id="btn-join-room" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm transition shrink-0">
+              Katıl
+            </button>
+          </div>
         </div>
-      </div>
-      <div id="server-list" class="mt-3 space-y-1.5 max-h-40 overflow-y-auto text-xs"></div>
+        <div id="server-list" class="mt-3 space-y-1.5 max-h-40 overflow-y-auto text-xs"></div>
       </div>
       <div id="community-panel" class="hidden mb-3">
         <div class="flex gap-1.5 mb-2">
@@ -126,7 +134,6 @@
     </div>
   </div>
 
-  <!-- ÜST KONTROL BARI -->
   <header id="top-hud" class="hidden fixed top-0 left-0 right-0 h-12 glass z-30 px-3 flex items-center justify-between gap-2 text-xs">
     <div class="flex items-center gap-3">
       <button id="btn-open-profile" class="flex items-center gap-2 bg-slate-800/90 hover:bg-slate-700 px-2.5 py-1 rounded-lg border border-slate-700">
@@ -143,8 +150,7 @@
       </div>
     </div>
 
-
-    <span class="hud-brand">MSZ World RP v2.9</span>
+    <span class="hud-brand">MSZ World RP v3.0</span>
     <div class="flex items-center gap-2">
       <div class="bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700 font-mono font-bold text-amber-300" id="hud-date">1 Eylül 1939</div>
       <div class="flex items-center bg-slate-900 rounded-lg border border-slate-700 overflow-hidden">
@@ -161,10 +167,8 @@
     </div>
   </header>
 
-
-  <!-- ALT KOMUTA DOCK'U: harita modu, yönetim, rehber -->
   <nav id="cmd-dock" class="hidden fixed bottom-8 left-1/2 -translate-x-1/2 z-30 glass rounded-2xl px-2 py-1.5 flex items-center gap-2 max-w-[96vw] overflow-x-auto">
-      <div class="dock-seg flex items-center gap-1">
+    <div class="dock-seg flex items-center gap-1">
       <button data-mapmode="political" class="mapmode-btn px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold">Siyasi</button>
       <button data-mapmode="diplomacy" class="mapmode-btn px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">Diplomasi</button>
       <button id="btn-gov-modal" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">🏛️ Yönetim</button>
@@ -172,7 +176,6 @@
     </div>
   </nav>
 
-  <!-- SOL ÜST LOBİ & HAZIR PANELİ -->
   <aside id="lobby-players-panel" class="hidden fixed top-14 left-3 w-64 glass rounded-xl p-3 z-20 text-xs shadow-xl">
     <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700/70">
       <span class="font-bold text-amber-400">Odadaki Oyuncular</span>
@@ -186,19 +189,13 @@
         <div class="flex justify-between text-[9px] text-slate-500"><span>0 = barışçıl</span><span>50 = normal</span><span>100 = kaos</span></div>
         <div id="aggr-note" class="text-[9px] text-slate-500 mt-0.5">Yalnızca oda sahibi ayarlar.</div>
       </div>
-      <button id="btn-toggle-ready" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">
-        ✓ Hazır Ver
-      </button>
-      <button id="btn-start-match" class="hidden w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition">
-        ▶ Oyunu Başlat (Herkes Hazır)
-      </button>
+      <button id="btn-toggle-ready" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">✓ Hazır Ver</button>
+      <button id="btn-start-match" class="hidden w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition">▶ Oyunu Başlat (Herkes Hazır)</button>
     </div>
   </aside>
 
-  <!-- SOL ALT AKTİF SAVAŞLAR & BARIŞ ROZETLERİ -->
   <div id="active-wars-hud" class="fixed z-[35] flex flex-row flex-wrap justify-center gap-2" style="top:calc(var(--hud-h,48px) + 6px);left:50%;transform:translateX(-50%);max-width:94vw;pointer-events:none"></div>
 
-  <!-- SAĞ BÖLGE / ÜLKE DETAY PANELİ -->
   <aside id="side-inspector" class="hidden fixed top-14 right-3 w-80 glass rounded-xl p-3.5 z-20 text-xs shadow-2xl max-h-[60vh] overflow-y-auto">
     <div class="flex items-start justify-between border-b border-slate-700/70 pb-2.5 mb-3">
       <div>
@@ -219,9 +216,7 @@
     </div>
 
     <div id="insp-claim-box" class="hidden mb-3">
-      <button id="btn-claim-nation" class="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">
-        🚩 Bu Ülkeyi Yönet
-      </button>
+      <button id="btn-claim-nation" class="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">🚩 Bu Ülkeyi Yönet</button>
     </div>
 
     <div id="insp-own-controls" class="hidden space-y-3">
@@ -243,9 +238,7 @@
           <span class="font-bold text-slate-200">Askeri Seferberlik</span>
           <span class="text-[10px] text-slate-400">5000💰 + 160👥</span>
         </div>
-        <button id="btn-recruit-army" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold btn-game">
-          + Tümen Bas (3 Birlik)
-        </button>
+        <button id="btn-recruit-army" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold btn-game">+ Tümen Bas (3 Birlik)</button>
       </div>
 
       <div class="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
@@ -253,9 +246,7 @@
           <span class="font-bold text-slate-200">🏰 Kale / Sur</span>
           <span class="text-[10px] text-slate-400">Sv. <b id="insp-fort-lvl" class="text-amber-300">0</b> • kaleli eyalet: 6 gün</span>
         </div>
-        <button id="btn-build-fort" class="w-full py-1.5 rounded-lg bg-stone-600 hover:bg-stone-500 text-white font-bold btn-game">
-          🏯 Kale İnşa / Yükselt (1600💰)
-        </button>
+        <button id="btn-build-fort" class="w-full py-1.5 rounded-lg bg-stone-600 hover:bg-stone-500 text-white font-bold btn-game">🏯 Kale İnşa / Yükselt (1600💰)</button>
         <div class="text-[10px] text-slate-400 mt-1.5 leading-tight">Kale, işgal süresini uzatır. Yan yana kaleler düşmanı yavaşlatır; düşman kaleyi almadan ilerleyemez gibi davranır.</div>
       </div>
     </div>
@@ -289,9 +280,7 @@
       <div class="grid grid-cols-2 gap-1.5">
         <button id="btn-diplo-improve" class="py-1.5 px-2 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold">🤝 İlişki Geliştir</button>
         <button id="btn-diplo-insult" class="py-1.5 px-2 rounded bg-orange-700 hover:bg-orange-600 text-white font-semibold">💢 Hakaret Et</button>
-        <button id="btn-diplo-invite" class="col-span-2 py-1.5 px-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">
-          🏛️ Başkentimize Bekleriz
-        </button>
+        <button id="btn-diplo-invite" class="col-span-2 py-1.5 px-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">🏛️ Başkentimize Bekleriz</button>
         <button id="btn-diplo-ally" class="py-1.5 px-2 rounded bg-sky-700 hover:bg-sky-600 text-white font-semibold">🛡️ İttifak Kur</button>
         <button id="btn-diplo-access" class="py-1.5 px-2 rounded bg-slate-700 hover:bg-slate-600 text-white font-semibold">🥾 Askeri Erişim</button>
         <button id="btn-diplo-trade" class="py-1.5 px-2 rounded bg-teal-700 hover:bg-teal-600 text-white font-semibold">🔬 Teknoloji Al (1600💰)</button>
@@ -303,7 +292,6 @@
     </div>
   </aside>
 
-  <!-- DEVLET YÖNETİMİ MODALI -->
   <div id="gov-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
     <div class="glass w-full max-w-md rounded-2xl p-5 text-xs border border-slate-700">
       <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-4">
@@ -331,7 +319,6 @@
     </div>
   </div>
 
-  <!-- BARIŞ ANTLAŞMASI & EYALET İLHAK MASASI MODALI -->
   <div id="peace-modal" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-40 glass w-[95%] max-w-2xl rounded-2xl p-4 text-xs border border-amber-500/50 shadow-2xl">
     <div class="flex items-center justify-between border-b border-slate-700 pb-2.5 mb-3">
       <div class="flex items-center gap-2">
@@ -345,29 +332,18 @@
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
-      <button id="btn-white-peace" class="py-2 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold disabled:opacity-40">
-        🏳️ Beyaz Barış<br><span class="text-[10px] font-normal text-slate-300">≥%10 üstünlük</span>
-      </button>
-      <button id="btn-peace-gold" class="py-2 px-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold disabled:opacity-40">
-        💰 Tazminat<br><span class="text-[10px] font-normal text-amber-100">+1000💰 (≥%25)</span>
-      </button>
-      <button id="btn-peace-vassal" class="py-2 px-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold disabled:opacity-40">
-        👑 Vasal Yap<br><span class="text-[10px] font-normal text-purple-100">≥%50 üstünlük</span>
-      </button>
-      <button id="btn-peace-annex" class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-40">
-        🏴 Eyalet Al (<span id="peace-selected-count">0</span>)<br><span class="text-[10px] font-normal text-emerald-100">En az 1 eyalet seç</span>
-      </button>
+      <button id="btn-white-peace" class="py-2 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold disabled:opacity-40">🏳️ Beyaz Barış<br><span class="text-[10px] font-normal text-slate-300">≥%10 üstünlük</span></button>
+      <button id="btn-peace-gold" class="py-2 px-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold disabled:opacity-40">💰 Tazminat<br><span class="text-[10px] font-normal text-amber-100">+1000💰 (≥%25)</span></button>
+      <button id="btn-peace-vassal" class="py-2 px-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold disabled:opacity-40">👑 Vasal Yap<br><span class="text-[10px] font-normal text-purple-100">≥%50 üstünlük</span></button>
+      <button id="btn-peace-annex" class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold disabled:opacity-40">🏴 Eyalet Al (<span id="peace-selected-count">0</span>)<br><span class="text-[10px] font-normal text-emerald-100">En az 1 eyalet seç</span></button>
     </div>
     <button id="btn-peace-offer" class="w-full mb-2 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold">🤝 Karşılıklı Barış Teklif Et <span class="font-normal text-[10px]">(karşı oyuncu kabul etmeli)</span></button>
-    <div id="peace-selected-list" class="text-[10px] text-emerald-200 bg-emerald-950/40 border border-emerald-500/25 px-2.5 py-1.5 rounded-lg mb-2 max-h-14 overflow-y-auto">
-      Seçili eyalet yok — haritadan düşman eyaletlerine tıkla veya sürükle.
-    </div>
+    <div id="peace-selected-list" class="text-[10px] text-emerald-200 bg-emerald-950/40 border border-emerald-500/25 px-2.5 py-1.5 rounded-lg mb-2 max-h-14 overflow-y-auto">Seçili eyalet yok — haritadan düşman eyaletlerine tıkla veya sürükle.</div>
     <div class="text-[11px] text-slate-300 bg-slate-900/80 px-3 py-1.5 rounded-lg">
       💡 <b>Eyalet İlhakı:</b> Düşman eyaletlerine tıklayarak veya sürükleyerek yıldız bütçen kadar eyalet seç, ardından <b>Eyalet Al</b> ile kalıcı olarak topraklarına kat. <b>Bir savaşta düşmanın toplam yıldızlarının en fazla %25'i alınabilir</b> (her zaman en az 1 eyalet).
     </div>
   </div>
 
-  <!-- MOBİL ORDU ÇUBUĞU -->
   <div id="mobile-army-bar" class="hidden fixed left-1/2 -translate-x-1/2 bottom-28 z-30 glass rounded-xl p-1.5 flex items-center gap-1 text-[11px] font-bold md:hidden">
     <span id="mab-count" class="px-1.5 text-amber-300 whitespace-nowrap">0 ordu</span>
     <button id="mab-multi" class="px-2 py-2 rounded bg-slate-700 text-white">☑️ Çoklu</button>
@@ -377,7 +353,6 @@
     <button id="mab-clear" class="px-2 py-2 rounded bg-rose-700 text-white">✖</button>
   </div>
 
-  <!-- REHBER AI -->
   <div id="ai-modal" class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 sm:p-4">
     <div class="glass w-full sm:max-w-lg h-[85vh] sm:h-[34rem] rounded-t-2xl sm:rounded-2xl flex flex-col border border-violet-500/50">
       <div class="flex items-center justify-between px-3 py-2.5 border-b border-slate-700">
@@ -397,7 +372,6 @@
     </div>
   </div>
 
-  <!-- SAĞ ALT RP SOHBET EKRANI -->
   <div id="chat-widget" class="hidden fixed bottom-3 right-3 w-80 glass rounded-xl z-20 flex flex-col overflow-hidden border border-slate-700/80 shadow-xl">
     <div class="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex justify-between items-center text-xs">
       <span class="font-bold text-slate-200">💬 Diplomasi & RP Sohbeti</span>
@@ -410,7 +384,6 @@
     </form>
   </div>
 
-  <!-- DÜNYA HARİTASI -->
   <div id="map-container">
     <svg id="world-svg" width="100%" height="100%"></svg>
   </div>
