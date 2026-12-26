@@ -313,3 +313,29 @@ html.gfx-high #cmd-dock {
 }
 @keyframes scnspin { to { transform: rotate(360deg); } }
 html.gfx-low .scn-spin { animation: scnspin 1s linear infinite !important; }
+
+/* ===== MSZ WORLD RP AÇILIŞ KARTI (DEMO) ===== */
+#msz-splash { font-family: 'Nunito', 'Segoe UI', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(2,6,14,.72); transition: background .35s; }
+#msz-splash.mini { background: transparent; pointer-events: none; }
+.msz-splash-card { position: relative; width: 100%; max-width: 340px; aspect-ratio: 1.586 / 1; min-height: 0; padding: 18px 20px; border-radius: 16px; color: #f1f5f9; display: flex; flex-direction: column;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #334155 100%); border: 1px solid rgba(148,163,184,.25);
+  box-shadow: 0 24px 50px rgba(0,0,0,.55); transform-origin: bottom left; transition: transform .38s cubic-bezier(.4,0,.2,1), opacity .38s; pointer-events: auto; }
+.msz-splash-card.shrink { transform: translate(-42vw, 42vh) scale(.14); opacity: 0; pointer-events: none; }
+.msz-splash-card.hidden { display: none; }
+.msz-card-top { display: flex; justify-content: space-between; align-items: center; }
+.msz-card-chip { width: 36px; height: 26px; border-radius: 5px; background: linear-gradient(135deg, #fde68a, #d97706); box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.msz-card-tag { font-size: 10px; font-weight: 900; letter-spacing: .2em; color: #fbbf24; }
+.msz-card-name { margin-top: auto; font-family: 'Cinzel', Georgia, serif; font-size: 20px; font-weight: 900; letter-spacing: .08em; color: #fff; }
+.msz-card-sub { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 2px; }
+.msz-splash-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.msz-splash-btn { font-family: inherit; font-weight: 800; font-size: 12px; padding: 9px 8px; border-radius: 9px; border: none; cursor: pointer; color: #fff; background: #16a34a; transition: background .15s, transform .15s; }
+.msz-splash-btn:hover { background: #15803d; transform: translateY(-1px); }
+.msz-splash-btn-alt { background: #334155; }
+.msz-splash-btn-alt:hover { background: #475569; }
+.msz-splash-star { position: fixed; left: 16px; bottom: 16px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(251,191,36,.5); background: #0f172a; font-size: 20px; cursor: pointer; display: none; pointer-events: auto; box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+.msz-splash-star.show { display: block; }
+.msz-splash-star:hover { transform: scale(1.06); }
+#demo-notice { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 12px); z-index: 10000; opacity: 0; pointer-events: none;
+  max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 12px; font: 700 12px 'Nunito', system-ui, sans-serif; color: #fef3c7;
+  background: rgba(15,23,42,.96); border: 1px solid rgba(251,191,36,.5); box-shadow: 0 12px 30px rgba(0,0,0,.5); text-align: center; transition: opacity .2s, transform .2s; }
+#demo-notice.show { opacity: 1; transform: translate(-50%, 0); }
