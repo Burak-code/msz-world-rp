@@ -124,7 +124,6 @@
   let mqttClient = null;
   let tickTimer = null;
 
-  const MAX_HOP = 0.6; // rad ≈ 3800 km: tek hamlede gidilebilecek azami mesafe
   const relKey = (a, b) => [a, b].sort().join('_');
   const getRelation = (a, b) => game.relations[relKey(a, b)] || 0;
   const setRelation = (a, b, val) => { game.relations[relKey(a, b)] = Math.max(-100, Math.min(100, val)); };
@@ -490,6 +489,142 @@
     });
     return edges;
   }
+  // ===================== v3.0: Yol bulma ve transit geçiş =====================
+  // Komşuluk yalnızca geometriye bağlı: sahiplik değişince yenilemek gerekmez
+  let ADJ_CACHE = null;
+  function buildAdjacency() {
+    if (!EDGE_CACHE) EDGE_CACHE = buildEdges();
+    if (ADJ_CACHE && ADJ_CACHE.src === EDGE_CACHE && ADJ_CACHE.n === game.regions.length) return ADJ_CACHE;
+    const byId = new Map(game.regions.map(r => [r.id, r])), adj = new Map(), seaPos = new Map(), coast = new Set();
+    const link = (a, b) => { if (a === b) return; [[a, b], [b, a]].forEach(([x, y]) => { if (!adj.has(x)) adj.set(x, new Set()); adj.get(x).add(y); }); };
+    const boxes = game.regions.filter(r => !r.sea && r.feature).map(r => ({ r, b: d3.geoBounds(r.feature) }));
+    const onLand = p => boxes.some(({ r, b: [[w, s], [e, n]] }) => p[1] >= s && p[1] <= n && (w <= e ? p[0] >= w && p[0] <= e : p[0] >= w || p[0] <= e) && d3.geoContains(r.feature, p));
+    const seaAt = p => 'SEA_' + (Math.max(0, Math.min(6, Math.floor((p[1] + 60) / 20))) * 12 + Math.max(0, Math.min(11, Math.floor((p[0] + 180) / 30))));
+    EDGE_CACHE.forEach(e => {
+      if (e.ids.length > 1) { e.ids.forEach(a => e.ids.forEach(b => link(a, b))); return; }
+      // Tek sahipli kenar: bir yanı gerçekten su ise kıyıdır (bölme kaynaklı sahte kıyıları eler)
+      const id = e.ids[0], dx = e.q[0] - e.p[0], dy = e.q[1] - e.p[1], len = Math.hypot(dx, dy);
+      if (!len || coast.has(id + seaAt(e.p))) return;
+      for (const k of [0.08, -0.08]) {
+        const w = [(e.p[0] + e.q[0]) / 2 - dy / len * k, (e.p[1] + e.q[1]) / 2 + dx / len * k];
+        const sid = seaAt(w);
+        if (!byId.has(sid) || onLand(w)) continue;
+        coast.add(id + sid); link(id, sid);
+        if (!seaPos.has(sid)) seaPos.set(sid, w);
+        break;
+      }
+    });
+    // Deniz eyaletleri: içinde su olanlar komşularıyla bağlanır (doğu-batı sarmalı)
+    game.regions.filter(r => r.sea).forEach(r => {
+      if (!onLand(r.centroid)) { seaPos.set(r.id, r.centroid); return; }
+      if (seaPos.has(r.id)) return;
+      for (const ox of [-10, 0, 10]) for (const oy of [-6, 6]) {
+        const p = [r.centroid[0] + ox, r.centroid[1] + oy];
+        if (!seaPos.has(r.id) && !onLand(p)) seaPos.set(r.id, p);
+      }
+    });
+    seaPos.forEach((_, sid) => {
+      const i = Number(sid.slice(4)), row = Math.floor(i / 12), col = i % 12;
+      [[row, (col + 1) % 12], [row + 1, col]].forEach(([y, x]) => { const o = 'SEA_' + (y * 12 + x); if (seaPos.has(o)) link(sid, o); });
+    });
+    ADJ_CACHE = { src: EDGE_CACHE, n: game.regions.length, adj, byId, seaPos };
+    return ADJ_CACHE;
+  }
+  const friendlyLand = (owner, nid) => owner === nid || areAllies(nid, owner) || isVassalOf(owner, nid) || isVassalOf(nid, owner);
+  function isTransitAllowed(region, nid) {
+    if (region.sea) return true;
+    if (region.owner === 'BARREN') return false;
+    return region.owner === 'EMPTY' || friendlyLand(region.owner, nid) || hasAccess(nid, region.owner) || areAtWar(nid, region.owner);
+  }
+  const isFortBlocking = (r, nid) => !r.sea && r.fortLvl > 0 && !friendlyLand(r.owner, nid);
+  const waypointPos = r => (r.sea && buildAdjacency().seaPos.get(r.id)) || r.centroid;
+
+  // Dijkstra (ikili yığın). Dönüş: [başlangıç, ..., hedef] ya da null
+  function findPath(startId, targetId, nid, opt = {}) {
+    const { adj, byId } = buildAdjacency(), start = byId.get(startId);
+    if (!start || !byId.has(targetId)) return null;
+    const dist = new Map([[startId, 0]]), prev = new Map(), heap = [[0, startId]];
+    const push = x => { let i = heap.push(x) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= x[0]) break; heap[i] = heap[p]; i = p; } heap[i] = x; };
+    const pop = () => {
+      const top = heap[0], x = heap.pop();
+      if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= x[0]) break; heap[i] = heap[c]; i = c; } heap[i] = x; }
+      return top;
+    };
+    while (heap.length) {
+      const [d, id] = pop();
+      if (id === targetId) { const path = [id]; while (prev.has(path[0])) path.unshift(prev.get(path[0])); return path; }
+      if (d > dist.get(id)) continue;
+      const from = byId.get(id);
+      (adj.get(id) || []).forEach(nx => {
+        const r = byId.get(nx); if (!r) return;
+        // Ordu halen bulunduğu ülkenin topraklarından her zaman çıkabilir
+        if (!opt.anyOwner && !(r.owner === start.owner && !r.sea) && !isTransitAllowed(r, nid)) return;
+        if (r.owner === 'BARREN') return;
+        if (!opt.anyFort && nx !== targetId && isFortBlocking(r, nid)) return;
+        const nd = d + d3.geoDistance(waypointPos(from), waypointPos(r)) * (r.sea ? 1.5 : 1);
+        if (!dist.has(nx) || nd < dist.get(nx)) { dist.set(nx, nd); prev.set(nx, id); push([nd, nx]); }
+      });
+    }
+    return null;
+  }
+  function pathFailReason(startId, targetId, nid) {
+    if (findPath(startId, targetId, nid, { anyFort: true })) return '🏰 Kale yolu kesiyor: önce kaleyi al.';
+    const open = findPath(startId, targetId, nid, { anyFort: true, anyOwner: true });
+    const bad = open && open.slice(1).map(id => ADJ_CACHE.byId.get(id)).find(r => !isTransitAllowed(r, nid));
+    return bad ? `🚫 Bu hedefe ulaşan bir yol yok: ${game.nations[bad.owner]?.name || bad.owner} topraklarından geçemezsin.` : '🚫 Bu hedefe ulaşan bir yol yok.';
+  }
+
+  // Sıradaki ara noktaya giden etabı kur (etap süresi mesafeyle orantılı)
+  function setLeg(a) {
+    const r = buildAdjacency().byId.get(a.path[a.pathIndex]);
+    const last = a.pathIndex === a.path.length - 1;
+    a.targetRegionId = r.id;
+    a.targetPosition = (last ? a.destPos : waypointPos(r)).slice();
+    a.moveDays = Math.max(0.05, a.totalDays * d3.geoDistance(a.position, a.targetPosition) / Math.max(1e-6, a.totalDist));
+    a.progress = 0; a._pt = Date.now();
+  }
+  function applyPath(a, path, destPos, days) {
+    const { byId } = buildAdjacency();
+    a.position = (Array.isArray(a.position) ? a.position : byId.get(a.regionId).centroid).slice();
+    a.path = path.slice(); a.pathIndex = path.length > 1 ? 1 : 0;
+    a.destPos = [Number(destPos[0]), Number(destPos[1])]; a.totalDays = days;
+    const pts = [a.position, ...path.slice(1, -1).map(id => waypointPos(byId.get(id))), a.destPos];
+    a.totalDist = pts.reduce((t, p, i) => i ? t + d3.geoDistance(pts[i - 1], p) : 0, 0);
+    setLeg(a);
+  }
+  // Başarılıysa null, değilse kullanıcıya gösterilecek neden döner
+  function startMove(a, targetReg, destPos, days, broadcast) {
+    const path = findPath(a.regionId, targetReg.id, a.nationId);
+    if (!path) return pathFailReason(a.regionId, targetReg.id, a.nationId);
+    applyPath(a, path, destPos, days);
+    if (broadcast) broadcastAction({ type: 'MOVE_ARMIES', armyIds: [a.id], targetRegionId: targetReg.id, targetPosition: a.destPos, moveDays: days, path });
+    return null;
+  }
+  // Günlük ilerleme: bir günde birden çok kısa etap geçilebilir; düşman ya da savaş bölgesinde o gün durur
+  function advanceArmy(a) {
+    let budget = 1;
+    const { byId } = buildAdjacency();
+    while (budget > 1e-6 && Array.isArray(a.targetPosition)) {
+      const legDays = Math.max(0.05, Number(a.moveDays || 3)), p = Number(a.progress) || 0, need = (1 - p) * legDays;
+      a._pt = Date.now();
+      if (budget < need - 1e-6) { a.progress = p + budget / legDays; return; }
+      budget -= need;
+      const reg = byId.get(a.targetRegionId);
+      const onPath = a.path && a.path[a.pathIndex] === a.targetRegionId;
+      a.position = a.targetPosition.slice(); a.targetPosition = null; a.targetRegionId = null; a.progress = 0;
+      if (reg) a.regionId = reg.id;
+      if (!reg || !onPath || a.pathIndex >= a.path.length - 1 || isFortBlocking(reg, a.nationId)) { a.path = null; return; }
+      const next = byId.get(a.path[a.pathIndex + 1]);
+      if (!next || !isTransitAllowed(next, a.nationId)) {
+        a.path = null;
+        if (a.nationId === profile.nationId) showDiplomaticToast('🚫 Ordun durdu: önündeki topraklardan geçiş izni yok.');
+        return;
+      }
+      a.pathIndex++; setLeg(a);
+      if (areAtWar(a.nationId, reg.owner) || game.armies.some(x => x.regionId === reg.id && areAtWar(a.nationId, x.nationId))) return;
+    }
+  }
+
   function diploBorderCoords() {
     if (!EDGE_CACHE) EDGE_CACHE = buildEdges();
     const owner = new Map(game.regions.map(r => [r.id, r.owner]));
@@ -855,30 +990,22 @@
   function issueMoveOrderToPoint(targetReg, targetGeo) {
     if (!game.started) { showDiplomaticToast('Oyun başlamadan ordu hareket ettiremezsin.'); return false; }
     if (!game.selectedArmyIds.length || !profile.nationId || !targetReg || !Array.isArray(targetGeo)) return false;
-    const ids = []; let tooFar = 0, lockedN = 0, blockedN = 0, passiveN = 0;
+    const ids = []; let lockedN = 0, passiveN = 0, reason = null;
     game.selectedArmyIds.forEach(aid => {
       const army = game.armies.find(a => a.id === aid && ownsArmy(a));
       if (army && isLocked(army)) { lockedN++; return; }
       if (army && !army.inBattle) {
         if ((Number(army.morale) || 0) < 25 && !targetReg.sea && targetReg.owner !== army.nationId && areAtWar(army.nationId, targetReg.owner)) { passiveN++; return; }
-        const from0 = Array.isArray(army.position) ? army.position : (game.regions.find(r => r.id === army.regionId)?.centroid || targetGeo);
-        if (fortBlocks(from0, targetGeo, army.nationId, targetReg)) { blockedN++; return; }
-        if (d3.geoDistance(from0, targetGeo) > MAX_HOP) { tooFar++; return; }
-        army.position = Array.isArray(army.position) ? army.position : (game.regions.find(r => r.id === army.regionId)?.centroid || targetGeo).slice();
-        army.targetPosition = [Number(targetGeo[0]), Number(targetGeo[1])];
-        army.targetRegionId = targetReg.id;
-        army.progress = 0; army._pt = Date.now();
-        army.moveDays = Number(game.armyMoveDays || 3);
-        ids.push(army.id);
+        const err = startMove(army, targetReg, targetGeo, Number(game.armyMoveDays || 3), true);
+        if (err) reason = err; else ids.push(army.id);
       }
     });
     if (ids.length) {
-      broadcastAction({ type: 'MOVE_ARMIES', armyIds: ids, targetRegionId: targetReg.id, targetPosition: [targetGeo[0], targetGeo[1]], moveDays: Number(game.armyMoveDays || 3) });
-      showDiplomaticToast(`🚶 ${ids.length} ordu ${targetReg.name} eyaletine ilerliyor.`);
+      showDiplomaticToast(reason || `🚶 ${ids.length} ordu ${targetReg.name} eyaletine ilerliyor.`);
       renderArmiesAndBattles();
       return true;
     }
-    showDiplomaticToast(passiveN && !ids.length ? '😞 Moral çok düşük (%25 altı): ordu saldırıya geçmiyor, önce toparlansın.' : blockedN && !ids.length ? '🏰 Kale yolu kesiyor: önce kaleyi al.' : lockedN ? '⚔️ Savaşta olan ordular savaş bitene kadar ayrılamaz.' : tooFar ? '⚓ Hedef çok uzak! Orduyu kademeli ilerlet (okyanus için deniz eyaletlerinden geç).' : 'Hareket edebilecek seçili ordun yok.');
+    showDiplomaticToast(passiveN ? '😞 Moral çok düşük (%25 altı): ordu saldırıya geçmiyor, önce toparlansın.' : reason || (lockedN ? '⚔️ Savaşta olan ordular savaş bitene kadar ayrılamaz.' : 'Hareket edebilecek seçili ordun yok.'));
     return false;
   }
 
@@ -1341,11 +1468,7 @@
       const targetRegion = game.regions.find(r => r.id === targetArmy.regionId);
       if (!targetRegion) return;
       const targetPos = Array.isArray(targetArmy.position) ? targetArmy.position.slice() : targetRegion.centroid.slice();
-      botArmy.targetPosition = targetPos;
-      botArmy.targetRegionId = targetRegion.id;
-      botArmy.position = botPos.slice();
-      botArmy.progress = 0;
-      botArmy.moveDays = 1.5 + Math.min(index, 2) * 0.25;
+      startMove(botArmy, targetRegion, targetPos, 1.5 + Math.min(index, 2) * 0.25, false);
     });
     renderArmiesAndBattles();
     publishWorldSnapshot();
@@ -1778,22 +1901,7 @@
     game.regions.forEach(r => tickInvest(r));
 
     game.armies.forEach(army => {
-      if (Array.isArray(army.targetPosition) && !army.inBattle) {
-        army.progress = Math.min(1, (Number(army.progress) || 0) + 1 / Math.max(1, Number(army.moveDays || 3)));
-        army._pt = Date.now();
-        if (army.progress >= 1) {
-          const arrivedRegionId = army.targetRegionId;
-          const arrivedRegion = game.regions.find(r => r.id === arrivedRegionId);
-          army.position = army.targetPosition.slice();
-          army.targetPosition = null;
-          army.targetRegionId = null;
-          army.progress = 0;
-          if (arrivedRegion) {
-            army.regionId = arrivedRegion.id;
-            // Anında işgal yok – 3 günlük işgal süreci başlatılacak
-          }
-        }
-      }
+      if (Array.isArray(army.targetPosition) && !army.inBattle) advanceArmy(army);
     });
 
     // Yerel işgal: Ordu düşman eyaletinde + düşman ordusu yoksa her gün progress artar.
@@ -2386,7 +2494,9 @@
     } else if (msg.type === 'MOVE_ARMIES') {
       (msg.armyIds || []).forEach(aid => {
         const a = game.armies.find(x => x.id === aid);
-        if (a) {
+        if (a && Array.isArray(msg.path) && Array.isArray(msg.targetPosition)) applyPath(a, msg.path, msg.targetPosition, Number(msg.moveDays || 3));
+        else if (a) {
+          a.path = null;
           if (Array.isArray(msg.targetPosition)) a.targetPosition = [Number(msg.targetPosition[0]), Number(msg.targetPosition[1])];
           else {
             const target = game.regions.find(r => r.id === msg.targetRegionId);
@@ -3489,15 +3599,22 @@
   const movesLayer = mapLayer.insert('g', '#armies-layer').attr('id', 'moves-layer');
   function renderMoveLines() {
     const data = (game._zk || 1) < settings.armyHideK ? [] : game.armies.filter(a => Array.isArray(a.targetPosition) && canSeeArmy(a));
-    movesLayer.selectAll('line.move-line').data(data, d => d.id).join('line').attr('class', 'move-line')
-      .each(function (d) {
-        const reg = game.regions.find(r => r.id === d.regionId);
-        const cur = Array.isArray(d.position) ? d.position : (reg && reg.centroid);
-        const p0 = cur && projection(cur), pT = projection(d.targetPosition);
-        if (!p0 || !pT) { d3.select(this).attr('display', 'none'); return; }
-        const pr = d.progress || 0;
-        d3.select(this).attr('display', null).attr('x1', p0[0] + (pT[0] - p0[0]) * pr).attr('y1', p0[1] + (pT[1] - p0[1]) * pr).attr('x2', pT[0]).attr('y2', pT[1]);
+    const byId = data.length ? buildAdjacency().byId : null, dots = [];
+    movesLayer.selectAll('path.move-line').data(data, d => d.id).join('path').attr('class', 'move-line').style('fill', 'none')
+      .attr('d', d => {
+        const cur = d.position || byId.get(d.regionId)?.centroid;
+        const p0 = cur && projection(cur), p1 = projection(d.targetPosition);
+        if (!p0 || !p1) return null;
+        const pr = d.progress || 0, pts = [[p0[0] + (p1[0] - p0[0]) * pr, p0[1] + (p1[1] - p0[1]) * pr], p1];
+        if (d.path && d.path[d.pathIndex] === d.targetRegionId) d.path.slice(d.pathIndex + 1).forEach((id, i, rest) => {
+          const r = byId.get(id), p = r && projection(i === rest.length - 1 ? d.destPos : waypointPos(r));
+          if (p) pts.push(p);
+        });
+        if (game.selectedArmyIds.includes(d.id)) dots.push(...pts.slice(1));
+        return 'M' + pts.join('L');
       });
+    movesLayer.selectAll('circle.way-dot').data(dots).join('circle').attr('class', 'way-dot').attr('fill', '#fff')
+      .attr('cx', p => p[0]).attr('cy', p => p[1]).attr('r', 2 / Math.sqrt(game._zk || 1));
   }
 
   KB.push([['v2.0', 'ay', 'moon', 'uzay', 'muzik', 'ses', 'ayar', 'afet', 'deprem', 'profil', 'kayit', 'localstorage', 'cizgi'],
@@ -3753,15 +3870,6 @@
     const reg = game.regions.find(r => r.id === a.regionId);
     if (!reg || reg.sea || reg.owner === a.nationId) return false;
     return areAtWar(a.nationId, reg.owner) && !isCoastal(reg);
-  }
-  function fortBlocks(from, to, nid, targetReg) {
-    if (!from || !to) return false;
-    for (let i = 1; i < 12; i++) {
-      const r = inReg(d3.geoInterpolate(from, to)(i / 12));
-      if (!r || r.sea || r === targetReg) continue;
-      if (r.fortLvl > 0 && r.owner !== nid && !areAllies(nid, r.owner) && !isVassalOf(r.owner, nid) && !isVassalOf(nid, r.owner)) return true;
-    }
-    return false;
   }
   function syncGovUI() {
     const n = myNat();
@@ -5060,17 +5168,8 @@
     const cur = game.regions.find(r => r.id === a.regionId);
     const pos = Array.isArray(a.position) ? a.position : (cur ? cur.centroid : null); if (!pos) return false;
     const days = Number(game.armyMoveDays || 3);
-    const go = (pt, reg) => {
-      if (!reg || fortBlocks(pos, pt, a.nationId, reg)) return false;
-      a.position = pos.slice(); a.targetPosition = pt; a.targetRegionId = reg.id; a.progress = 0; a._pt = Date.now(); a.moveDays = days;
-      if (doBroadcast) broadcastAction({ type: 'MOVE_ARMIES', armyIds: [a.id], targetRegionId: reg.id, targetPosition: [pt[0], pt[1]], moveDays: days });
-      return true;
-    };
-    const hop = tr => {
-      let pt = tr.centroid.slice(), reg = tr; const td = d3.geoDistance(pos, tr.centroid);
-      if (td > MAX_HOP * 0.95) { pt = d3.geoInterpolate(pos, tr.centroid)(MAX_HOP * 0.9 / Math.max(td, 1e-6)); reg = inReg(pt); }
-      return go(pt, reg);
-    };
+    const go = (pt, reg) => !!reg && !startMove(a, reg, pt, days, doBroadcast);
+    const hop = tr => go(tr.centroid.slice(), tr);
     const m = Number(a.morale) || 0;
     if (m < 50) {
       if (m < 35 && cur && foes.includes(cur.owner)) {
@@ -5421,7 +5520,7 @@
   function visProg(d) {
     const p = Number(d.progress) || 0;
     if (!game.started || !(game.speed > 0) || d.inBattle || !Array.isArray(d.targetPosition)) return p;
-    const tm = tickMsFor(game.speed), md = Math.max(1, Number(d.moveDays || 3));
+    const tm = tickMsFor(game.speed), md = Math.max(0.05, Number(d.moveDays || 3));
     const lead = game.isHost ? tm * 1.2 : Math.max(tm * 1.5, 1500);
     const dt = Math.max(0, Math.min(Date.now() - (d._pt || game._snapAt || Date.now()), lead));
     return Math.min(0.999, p + dt / (tm * md));
@@ -5582,5 +5681,30 @@
   KB.push([['v3.0', 'mutluluk', 'isyan', 'vergi', 'maas', 'maaş', 'ters', 'etiket', 'ülke ismi', 'topluluk', 'dm', 'mesaj'],
     `🆕 v3.0: • Vergi mutluluğu etkiler (düşük +15, orta +5, yüksek -10). Mutluluk %10 altına inince halk isyanı çıkar, yarım toprak alır ve savaşır; kazanırsa vergi kilitlenir (0). • Vergi ekonomisi nüfus+ekonomi ölçekli; ordu maaşı birlik sayısına göre. • Ayarlar: haritayı ters çevir. • Uzaklaşınca ülke isimleri. • Lobi: Çevrimiçi/Çevrimdışı + Topluluk (süre sıralı oyuncular, DM).`]);
 
+
+
+  // ===================== DEMO SÜRÜMÜ =====================
+  // Küre modu, haritayı ters çevirme ve yapay zeka ordu kontrolü demoda kapalıdır.
+  // Butonlar görünür ama ayarlanamaz; tıklanınca tam sürüm uyarısı çıkar.
+  function demoNotice(text) {
+    let n = document.getElementById('demo-notice');
+    if (!n) {
+      n = document.createElement('div');
+      n.id = 'demo-notice';
+      document.body.appendChild(n);
+    }
+    n.textContent = text;
+    n.classList.remove('show');
+    void n.offsetWidth;
+    n.classList.add('show');
+    clearTimeout(n._t);
+    n._t = setTimeout(() => n.classList.remove('show'), 2800);
+  }
+  settings.globe = false; settings.autoArmy = false; settings.mapFlip = false; saveSettings();
+  [['globe-toggle', 'Küre modu'], ['auto-army-toggle', 'Yapay zeka ordu kontrolü'], ['mapflip-toggle', 'Haritayı ters çevirme']].forEach(([id, name]) => {
+    const b = $id(id);
+    if (b) b.onclick = () => demoNotice(`🔒 ${name} tam sürümde. Ayarlamak için önce tam versiyonu satın al.`);
+  });
+  try { applyMapFlip(); } catch (_) {}
 
 })();
