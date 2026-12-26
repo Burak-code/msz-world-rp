@@ -4,7 +4,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🪖</text></svg>" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MSZ: World RP 1939 v3.0</title>
+  <title>MSZ: World RP 1939  DEMO</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <script src="https://unpkg.com/topojson-client@3"></script>
@@ -34,6 +34,46 @@
 
   <!-- ORTA TUŞ SEÇİM KARESİ -->
   <div id="selection-box"></div>
+
+  <!-- MSZ WORLD RP AÇILIŞ KARTI (DEMO) -->
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+  <div id="msz-splash" class="fixed inset-0 z-[9000]">
+    <div class="msz-splash-card" id="msz-splash-card">
+      <div class="msz-card-top">
+        <div class="msz-card-chip"></div>
+        <div class="msz-card-tag">DEMO</div>
+      </div>
+      <div class="msz-card-name">MSZ WORLD RP</div>
+      <div class="msz-card-sub">Dünya Strateji &amp; Roleplay</div>
+      <div class="msz-splash-actions">
+        <button id="splash-buy" class="msz-splash-btn">Tam versiyonu satın al</button>
+        <button id="splash-demo" class="msz-splash-btn msz-splash-btn-alt">Demo Oyna</button>
+      </div>
+    </div>
+    <button id="splash-star" class="msz-splash-star" title="Kartı aç">⭐</button>
+  </div>
+  <script>
+    (function () {
+      const wrap = document.getElementById('msz-splash');
+      const card = document.getElementById('msz-splash-card');
+      const star = document.getElementById('splash-star');
+      document.getElementById('splash-buy').onclick = () =>
+        window.open('https://www.instagram.com/direct/t/17844498849465066/', '_blank', 'noopener');
+      document.getElementById('splash-demo').onclick = () => {
+        wrap.classList.add('mini');
+        card.classList.add('shrink');
+        setTimeout(() => { card.classList.add('hidden'); star.classList.add('show'); }, 380);
+      };
+      star.onclick = () => {
+        star.classList.remove('show');
+        card.classList.remove('hidden');
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          card.classList.remove('shrink');
+          wrap.classList.remove('mini');
+        }));
+      };
+    })();
+  </script>
 
   <!-- AÇILIŞ & PROFİL EKRANI -->
   <div id="lobby-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4">
